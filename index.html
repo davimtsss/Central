@@ -664,7 +664,7 @@ function proxCobDefault(c){const s=sk(c.status||''),now=ymNow();if(c.mespg){retu
 function effSt(c){const s=sk(c.status);if(['permuta','cancelado'].includes(s))return s;if(typeof cliEncerrado==='function'&&cliEncerrado(c)&&(cliLate(c)<1))return 'cancelado';if(cliQuitado(c))return 'pago';if(['urgente','naopago'].includes(s)){if(cliLate(c)>=1||!(parseInt(c.venc)||0))return s;return 'emaberto';}if(cliLate(c)>=1)return 'naopago';if(s==='pago'&&cliMesPg(c)<ymNow())return 'emaberto';return s;}
 function nextMonths(n){const out=[];const d=new Date();for(let i=1;i<=n;i++){const m=new Date(d.getFullYear(),d.getMonth()+i,1);const mm=String(m.getMonth()+1).padStart(2,'0');out.push({ym:m.getFullYear()+'-'+mm,lbl:(MES[mm]||mm)+'/'+String(m.getFullYear()).slice(2)});}return out;}
 
-const BUILD='1214-1803';
+const BUILD='1215-1448';
 // auto-atualização: compara com version.txt (sem cache) e recarrega com a versão nova
 async function checkBuild(){try{const r=await fetch('version.txt?ts='+Date.now(),{cache:'no-store'});if(!r.ok)return;const v=(await r.text()).trim();if(v&&v!==BUILD&&!sessionStorage.getItem('reload_'+v)){sessionStorage.setItem('reload_'+v,'1');location.replace(location.pathname+'?v='+v);}}catch(_){}}
 document.addEventListener("DOMContentLoaded",()=>{const v=document.getElementById("ver");if(v){v.textContent="versão "+BUILD+" · copiar diagnóstico";v.onclick=copiarDiag;v.style.cursor="pointer";}});checkBuild();document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')checkBuild();});setInterval(checkBuild,5*60*1000);
@@ -1407,12 +1407,13 @@ function crow2(c){const s=effSt(c),pg=+c.pg||0,tt=+c.tt||0,d=parseInt(c.venc)||0
 // ===== Cobranças v3 (quadradinhos dos meses + etiquetas coloridas) =====
 const DSEM=['Domingo','Segunda-feira','Terça-feira','Quarta-feira','Quinta-feira','Sexta-feira','Sábado'];
 function cliProxData(c){const d=parseInt(c.venc)||0;if(!d)return null;let ym=ymNow();if(c.mespg&&c.mespg>ym&&sk(c.status)!=='pago')ym=c.mespg;else if(effSt(c)==='pago')ym=ymAdd(ymNow(),1);else if(new Date().getDate()>d&&!cliLate(c))ym=ymAdd(ymNow(),1);const p=ym.split('-');return new Date(+p[0],+p[1]-1,Math.min(d,new Date(+p[0],+p[1],0).getDate()));}
-function cliMesSt(c,ym){const now=ymNow();if(isPermCli(c)||sk(c.status)==='permuta')return ym>now?'f':'q';const dev=cliMeses(c);if(dev.includes(ym))return 'd';const fm=cliFim(c);if(fm&&ym>fm)return 'n';if(ym>now&&!(effSt(c)==='pago'&&ym<=(cliMesPg(c)||now)))return 'f';
+function cliFimContrato(c){const tt=+c.tt||0,pg=+c.pg||0,e=[];const fm=cliFim(c);if(fm)e.push(fm);if(tt>0&&pg<tt){const r=cliRefsPagar(c,1);if(r.length)e.push(ymAdd(r[0].ref,tt-pg-1));}return e.length?e.sort()[0]:'';}
+function cliMesSt(c,ym){const now=ymNow();if(isPermCli(c)||sk(c.status)==='permuta')return ym>now?'f':'q';const dev=cliMeses(c);if(dev.includes(ym))return 'd';const fm=cliFimContrato(c);if(fm&&ym>fm)return 'n';if(ym>now&&!(effSt(c)==='pago'&&ym<=(cliMesPg(c)||now)))return 'f';
   const s=effSt(c);let ult;if(s==='pago')ult=cliMesPg(c)||now;else ult=ymAdd(dev.length?dev[0]:(cliDesde(c)||now),-1);
   if(ym===now&&s!=='pago')return 'f';if(ym>ult)return 'f';const tt=+c.tt||0,pg=+c.pg||0;if(tt>0&&ymDiff(ym,ult)>=pg)return 'n';return 'p';}
 function cliInicio(c){const tt=+c.tt||0;if(!tt)return null;const pg=+c.pg||0,first=sk(c.status)==='pago'?ymAdd(cliMesPg(c)||ymNow(),1):(c.mespg||ymNow());return ymAdd(first,-pg);}
 function janela(ini){const now=ymNow();let from=ymAdd(now,-2);if(ini&&ini>from)from=ini;const o=[];for(let k=0;k<5;k++)o.push(ymAdd(from,k));return o;}
-function mesStrip(c){const now=ymNow();let h='';const pay=CANW&&!isPermCli(c)&&sk(c.status)!=='permuta'&&effSt(c)!=='cancelado';for(const ym of janela(cliInicio(c))){const k=ymDiff(now,ym),st=cliMesSt(c,ym),fmA=cliFim(c),ck=pay&&(st==='d'||st==='p'||(st==='f'&&k>=0)||(st==='n'&&fmA&&ym>fmA&&ym>=now));h+='<span class="'+st+(k===0?' now':'')+(ck?' ck':'')+'"'+(ck?' onclick="'+(st==='p'?'desfPop':'mesPop')+'(event,\'c\',\''+c.id+'\',\''+ym+'\')"':'')+'>'+MESABR[+ym.split('-')[1]-1]+'</span>';}return '<div class="m3">'+h+'</div>';}
+function mesStrip(c){const now=ymNow();let h='';const pay=CANW&&!isPermCli(c)&&sk(c.status)!=='permuta'&&effSt(c)!=='cancelado';for(const ym of janela(cliInicio(c))){const k=ymDiff(now,ym),st=cliMesSt(c,ym),ck=pay&&(st==='d'||st==='p'||(st==='f'&&k>=0));h+='<span class="'+st+(k===0?' now':'')+(ck?' ck':'')+'"'+(ck?' onclick="'+(st==='p'?'desfPop':'mesPop')+'(event,\'c\',\''+c.id+'\',\''+ym+'\')"':'')+'>'+MESABR[+ym.split('-')[1]-1]+'</span>';}return '<div class="m3">'+h+'</div>';}
 // custos: mesma faixa de meses
 function custoMesSt(c,ym){const now=ymNow();if(custoOff(c)){const ini=c.mespg;if(ym<ini)return 'n';return 'f';}
   const lt=custoLate(c),dev=[];if(lt>=1){const a=custoDesde(c);for(let i=0;i<lt;i++)dev.push(ymAdd(a,i));}
@@ -1669,7 +1670,7 @@ function openDetail(id){detailId=id;const c=CLIENTES.find(x=>x.id===id);if(!c)re
 function countUp(el,to){el.classList.add('bump');setTimeout(()=>{el.textContent=to;},170);setTimeout(()=>{el.classList.remove('bump');},430);}
 function cliRefsPagar(c,k){let cur=Object.assign({},c);const out=[];for(let i=0;i<k;i++){const P=planPago(cur,true);out.push({ref:P.ref,pg:P.pg,val:cliParcVal(cur,P.pg),desc:cliFluxoDesc(cur,P.pg,P.ref)});cur=Object.assign({},cur,P.upd);}return out;}
 function openPagar(id){const c=CLIENTES.find(x=>x.id===id);if(!c)return;detailId=id;const v=+c.valor||0,l=cliLate(c),max=Math.max(1,l);
-  const ops=[];for(let k=1;k<=max+5;k++){const r=cliRefsPagar(c,k),ult=r[r.length-1].ref;ops.push({k,txt:(k===1?'1 mês':k+' meses')+' · '+mesesTxt(r.map(x=>x.ref))+(k>max||ult>ymNow()?' <small style="opacity:.7">(até '+ymLabel(ult)+')</small>':''),val:r.reduce((a,x)=>a+x.val,0)});}
+  const fcp=cliFimContrato(c);const ops=[];for(let k=1;k<=max+5;k++){const r=cliRefsPagar(c,k),ult=r[r.length-1].ref;if(k>max&&fcp&&ult>fcp)break;ops.push({k,txt:(k===1?'1 mês':k+' meses')+' · '+mesesTxt(r.map(x=>x.ref))+(k>max||ult>ymNow()?' <small style="opacity:.7">(até '+ymLabel(ult)+')</small>':''),val:r.reduce((a,x)=>a+x.val,0)});}
   const conta=(sk(c.forma||'')==='permuta'||sk(c.status||'')==='permuta')?'Permuta':'Cora';
   document.getElementById('modal').innerHTML='<h3>'+esc(c.empresa)+' pagou</h3><div class="mstatus" style="color:var(--muted)">'+(l?'Deve '+mesesTxt(cliMeses(c))+' · '+brl(cliDevido(c)):'Em dia · pagando o próximo mês')+'</div>'
    +'<div style="font-size:12px;color:var(--muted);margin:16px 0 8px">Quantos meses ele pagou?</div><div id="pg-ops" style="display:flex;flex-direction:column;gap:8px">'
