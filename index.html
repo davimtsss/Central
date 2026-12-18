@@ -666,7 +666,7 @@ function proxCobDefault(c){const s=sk(c.status||''),now=ymNow();if(c.mespg){retu
 function effSt(c){const s=sk(c.status);if(['permuta','cancelado'].includes(s))return s;if(typeof cliEncerrado==='function'&&cliEncerrado(c)&&(cliLate(c)<1))return 'cancelado';if(cliQuitado(c))return 'pago';if(['urgente','naopago'].includes(s)){if(cliLate(c)>=1||!(parseInt(c.venc)||0))return s;return 'emaberto';}if(cliLate(c)>=1)return 'naopago';if(s==='pago'&&cliMesPg(c)<ymNow())return 'emaberto';return s;}
 function nextMonths(n){const out=[];const d=new Date();for(let i=1;i<=n;i++){const m=new Date(d.getFullYear(),d.getMonth()+i,1);const mm=String(m.getMonth()+1).padStart(2,'0');out.push({ym:m.getFullYear()+'-'+mm,lbl:(MES[mm]||mm)+'/'+String(m.getFullYear()).slice(2)});}return out;}
 
-const BUILD='1218-1426';
+const BUILD='1218-1514';
 // auto-atualização: compara com version.txt (sem cache) e recarrega com a versão nova
 async function checkBuild(){try{const r=await fetch('version.txt?ts='+Date.now(),{cache:'no-store'});if(!r.ok)return;const v=(await r.text()).trim();if(v&&v!==BUILD&&!sessionStorage.getItem('reload_'+v)){sessionStorage.setItem('reload_'+v,'1');location.replace(location.pathname+'?v='+v);}}catch(_){}}
 document.addEventListener("DOMContentLoaded",()=>{const v=document.getElementById("ver");if(v){v.textContent="versão "+BUILD+" · copiar diagnóstico";v.onclick=copiarDiag;v.style.cursor="pointer";}});checkBuild();document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')checkBuild();});setInterval(checkBuild,5*60*1000);
@@ -912,7 +912,11 @@ async function syncAsaasFluxo(){if(asaasSyncing||!floaded||!ASAAS||!Array.isArra
     if(n)toast('Entradas OnPro (Asaas) atualizadas dia a dia');
     if(mudou)await loadFluxo();
   }catch(e){diag('sync asaas falhou: '+(e&&e.message));}finally{asaasSyncing=false;}}
-async function loadAsaas(){if(!sb)return;try{const tok=await authToken();if(!tok)throw new Error('sem login');const r=await fetchT(SB_URL+'/functions/v1/bright-action',{method:'POST',headers:{apikey:SB_KEY,Authorization:'Bearer '+tok,'Content-Type':'application/json'},body:'{}'},25000);let data=null;try{data=await r.json();}catch(_){}if(!r.ok)throw new Error((data&&data.error)||('HTTP '+r.status));if(data&&data.error)throw new Error(data.error);ASAAS=data;asaasErr='';syncAsaasFluxo();}catch(e){console.warn('asaas',e);asaasErr=(e&&e.message)||'erro';}asaasLoaded=true;if(tab==='overview'||(tab==='clientes'&&cfiltro==='onpro'))renderActive();}
+// com a página aberta, consulta o Asaas de novo a cada 10 min (e ao voltar pra aba); não mexe na tela com formulário aberto
+let asaasUlt=0;
+function asaasRefresh(){if(!asaasLoaded||document.visibilityState!=='visible'||document.querySelector('#ov.open')||Date.now()-asaasUlt<600000)return;loadAsaas();}
+setInterval(asaasRefresh,60000);document.addEventListener('visibilitychange',asaasRefresh);
+async function loadAsaas(){if(!sb)return;asaasUlt=Date.now();try{const tok=await authToken();if(!tok)throw new Error('sem login');const r=await fetchT(SB_URL+'/functions/v1/bright-action',{method:'POST',headers:{apikey:SB_KEY,Authorization:'Bearer '+tok,'Content-Type':'application/json'},body:'{}'},25000);let data=null;try{data=await r.json();}catch(_){}if(!r.ok)throw new Error((data&&data.error)||('HTTP '+r.status));if(data&&data.error)throw new Error(data.error);ASAAS=data;asaasErr='';syncAsaasFluxo();}catch(e){console.warn('asaas',e);if(!ASAAS)asaasErr=(e&&e.message)||'erro';}asaasLoaded=true;if(tab==='overview'||(tab==='clientes'&&cfiltro==='onpro'))renderActive();}
 function renderAsaasPanel(){
   const chips='<div class="ctabs">'+CFILT.map(f=>'<div class="ct '+(cfiltro===f[0]?'on':'')+'" onclick="setCF(\''+f[0]+'\')">'+f[1]+'</div>').join('')+'</div>';
   let body;
