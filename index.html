@@ -666,7 +666,7 @@ function proxCobDefault(c){const s=sk(c.status||''),now=ymNow();if(c.mespg){retu
 function effSt(c){const s=sk(c.status);if(['permuta','cancelado'].includes(s))return s;if(typeof cliEncerrado==='function'&&cliEncerrado(c)&&(cliLate(c)<1))return 'cancelado';if(cliQuitado(c))return 'pago';if(['urgente','naopago'].includes(s)){if(cliLate(c)>=1||!(parseInt(c.venc)||0))return s;return 'emaberto';}if(cliLate(c)>=1)return 'naopago';if(s==='pago'&&cliMesPg(c)<ymNow())return 'emaberto';return s;}
 function nextMonths(n){const out=[];const d=new Date();for(let i=1;i<=n;i++){const m=new Date(d.getFullYear(),d.getMonth()+i,1);const mm=String(m.getMonth()+1).padStart(2,'0');out.push({ym:m.getFullYear()+'-'+mm,lbl:(MES[mm]||mm)+'/'+String(m.getFullYear()).slice(2)});}return out;}
 
-const BUILD='1218-1514';
+const BUILD='1219-0056';
 // auto-atualização: compara com version.txt (sem cache) e recarrega com a versão nova
 async function checkBuild(){try{const r=await fetch('version.txt?ts='+Date.now(),{cache:'no-store'});if(!r.ok)return;const v=(await r.text()).trim();if(v&&v!==BUILD&&!sessionStorage.getItem('reload_'+v)){sessionStorage.setItem('reload_'+v,'1');location.replace(location.pathname+'?v='+v);}}catch(_){}}
 document.addEventListener("DOMContentLoaded",()=>{const v=document.getElementById("ver");if(v){v.textContent="versão "+BUILD+" · copiar diagnóstico";v.onclick=copiarDiag;v.style.cursor="pointer";}});checkBuild();document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')checkBuild();});setInterval(checkBuild,5*60*1000);
@@ -688,7 +688,7 @@ async function loadCustos(){
   if(!sb)return;
   try{const data=await restRead('custos');
   CUSTOS=(data||[]).map(r=>({...r,valor:Number(r.valor)||0,pg:+r.pg||0,tt:+r.tt||0,venc:(r.venc!=null?+r.venc:null),ppri:(r.ppri!=null?+r.ppri:50),fim:!!r.fim}));
-  }catch(e){console.warn('custos',e);}
+  aplicaMuda();}catch(e){console.warn('custos',e);}
   custoLoaded=true;
   if(tab==='custos')renderActive();
 }
@@ -812,7 +812,7 @@ function prevCli(c,k){const z={v:0,ren:0,n:0,pago:false},s=sk(c.status||'');if(i
 function prevEmp(c){return isLed(c)||cliEmp(c)==='ADled'?'ADled':'ADmídia';}
 function prevMes(k){const o={k,ym:ymAdd(ymNow(),k),ad:0,led:0,op:ONPRO_PREV,ren:0,cli:[],rens:[]};
   CLIENTES.forEach(c=>{const p=prevCli(c,k);if(p.v){const e=prevEmp(c);if(e==='ADled')o.led+=p.v;else o.ad+=p.v;o.cli.push({c,p,e});}if(p.ren){o.ren+=p.ren;o.rens.push(c);}});
-  o.cus=CUSTOS.filter(c=>custoAtivoK(c,k)).reduce((a,c)=>a+(+c.valor||0),0);o.ent=o.ad+o.led+o.op;o.res=o.ent-o.cus;return o;}
+  o.cus=custosK(k).reduce((a,c)=>a+(+c.valor||0),0);o.ent=o.ad+o.led+o.op;o.res=o.ent-o.cus;return o;}
 function prevAtras(){const now=ymNow();return CLIENTES.reduce((a,c)=>{const m=cliMeses(c).filter(x=>x<now).length,pg=+c.pg||0;for(let i=1;i<=m;i++)a+=cliParcVal(c,pg+i);return a;},0);}
 function rs0(v){return (Math.round(v)<0?'−':'')+'R$ '+Math.abs(Math.round(v)).toLocaleString('pt-BR');}
 function prevHtml(){const M=[0,1,2,3,4,5].map(prevMes),sm=f=>M.reduce((a,m)=>a+m[f],0),cor=v=>v>=0?'gr3':'rd3',atr=prevAtras();
@@ -1026,7 +1026,7 @@ function baixarClientes(){const LBL={naopago:'Precisa cobrar',urgente:'Urgente',
   const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([t],{type:'text/csv;charset=utf-8'}));a.download='clientes_'+hojeISO()+'.csv';document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove();},800);toast('Planilha de clientes baixada ✓');}
 async function copiarExport(){const t=JSON.stringify(exportDados());try{await navigator.clipboard.writeText(t);toast('Copiado ✓ · cole na outra conversa');}catch(e){toast('Não deu para copiar · use Baixar arquivo');}}
 /* ===== TAREFAS (dia a dia) ===== */
-async function loadTarefas(){if(!sb)return;try{const data=await restRead('tarefas');const all0=data||[],isV=t=>/^venda_/.test(t.id||'');CLICFG={};all0.filter(t=>/^clicfg_/.test(t.id||'')).forEach(t=>{try{CLICFG[t.id.slice(7)]=JSON.parse(t.texto)||{};}catch(e){}});const dk=all0.find(t=>t.id==='cfg_dupok');try{DUPOK=new Set(dk?JSON.parse(dk.texto)||[]:[]);}catch(e){DUPOK=new Set();}const all=all0.filter(t=>!/^clicfg_|^cfg_/.test(t.id||''));TAREFAS=all.filter(t=>!isV(t));VENDAS=all.filter(isV).map(t=>{try{return Object.assign(JSON.parse(t.texto),{id:t.id});}catch(e){return null;}}).filter(Boolean);}catch(e){console.warn('tarefas',e);}tarLoaded=true;if(tab==='overview'||tab==='vendas')renderActive();}
+async function loadTarefas(){if(!sb)return;try{const data=await restRead('tarefas');const all0=data||[],isV=t=>/^venda_/.test(t.id||'');CLICFG={};all0.filter(t=>/^clicfg_/.test(t.id||'')).forEach(t=>{try{CLICFG[t.id.slice(7)]=JSON.parse(t.texto)||{};}catch(e){}});CUSCFG={};all0.filter(t=>/^cuscfg_/.test(t.id||'')).forEach(t=>{try{CUSCFG[t.id.slice(7)]=JSON.parse(t.texto)||{};}catch(e){}});aplicaMuda();const dk=all0.find(t=>t.id==='cfg_dupok');try{DUPOK=new Set(dk?JSON.parse(dk.texto)||[]:[]);}catch(e){DUPOK=new Set();}const all=all0.filter(t=>!/^clicfg_|^cuscfg_|^cfg_/.test(t.id||''));TAREFAS=all.filter(t=>!isV(t));VENDAS=all.filter(isV).map(t=>{try{return Object.assign(JSON.parse(t.texto),{id:t.id});}catch(e){return null;}}).filter(Boolean);}catch(e){console.warn('tarefas',e);}tarLoaded=true;if(tab==='overview'||tab==='vendas'||(tab==='custos'&&Object.keys(CUSCFG).length))renderActive();}
 async function addTarefa(){const el=document.getElementById('tar-in');const t=(el.value||'').trim();if(!t)return;const row={id:'t'+Date.now(),texto:t,feito:false,criado:new Date().toISOString()};try{await restWrite('POST','tarefas',row);el.value='';await loadTarefas();}catch(e){writeErr(e);}}
 async function toggleTarefa(id){const t=TAREFAS.find(x=>x.id===id);if(!t)return;try{await restWrite('PATCH','tarefas',{feito:!t.feito,feito_em:(!t.feito?new Date().toISOString():null)},'id=eq.'+encodeURIComponent(id));await loadTarefas();}catch(e){writeErr(e);}}
 async function delTarefa(id){try{await restWrite('DELETE','tarefas',null,'id=eq.'+encodeURIComponent(id));await loadTarefas();}catch(e){writeErr(e);}}
@@ -1102,7 +1102,24 @@ function setCPeriodo(v){cPeriodo=v;renderCustos();}
 function monthOpts(n){const out=[];const d=new Date();for(let i=0;i<n;i++){const m=new Date(d.getFullYear(),d.getMonth()+i,1);const mm=String(m.getMonth()+1).padStart(2,'0');out.push({ym:m.getFullYear()+'-'+mm,lbl:(MES[mm]||mm)+'/'+String(m.getFullYear()).slice(2),k:i});}return out;}
 function custoOff(c){const now=ymNow();return (sk(c.status)!=='pago'&&c.mespg&&c.mespg>now)?ymDiff(now,c.mespg):0;}
 // parcela paga este mês já está no 'pg': continua aparecendo no mês (em Pagas) e os meses seguintes contam a partir da próxima
-function custoAtivoK(c,k){if(c.fim)return false;const off=custoOff(c);if(k<off)return false;if(c.grupo==='Investimento'&&(+c.tt||0)>0){const pn=custoPagoMes(c)?1:0;if(k===0&&pn)return true;return ((+c.tt||0)-(+c.pg||0))>k-off-pn;}return true;}
+function custoAtivoK(c,k){if(c.fim)return false;if(k===0&&custoPagoMes(c))return true;
+  const ym=ymAdd(ymNow(),k),de=custoDesde(c),tt=+c.tt||0;if(ym<de)return false; // ainda não começou ou já foi pago adiantado
+  if(tt>0){const falta=tt-(+c.pg||0);return falta>0&&(k===0||ymDiff(de,ym)<falta);} // vale pra qualquer grupo; conta a partir da parcela mais antiga em aberto
+  if(c.grupo==='Investimento'&&k>0)return ym===de; // parcela sem total: não dá pra saber quando acaba, só entra a próxima
+  return true;}
+function custoParcN(c,k){const tt=+c.tt||0,pg=+c.pg||0;if(!tt)return 0;if(k===0&&custoPagoMes(c))return Math.min(pg,tt);return Math.min(pg+1+Math.max(0,ymDiff(custoDesde(c),ymAdd(ymNow(),k))),tt);}
+// ===== custo que muda de valor a partir de um mês (cuscfg_<id>: mYm, mV) =====
+let CUSCFG={};
+// Davi (19/12/2026): Sistema Vanguarda cai pra R$ 500 no total a partir de jul/2027; dividido entre os cadastros na proporção de hoje
+const VANG={ym:'2027-07',v:500};function isVang(c){return /van?r?guarda/.test(sk(c.fornecedor||''))&&!c.fim;}
+function custoMuda(c){const x=CUSCFG[c.id];if(x&&'mYm' in x)return x.mYm?{ym:x.mYm,v:+x.mV||0}:null;
+  if(isVang(c)){const v0=o=>o.valor0!=null?o.valor0:(+o.valor||0),cfg=o=>CUSCFG[o.id]&&'mYm' in CUSCFG[o.id],t=CUSTOS.filter(isVang),feito=t.filter(cfg).reduce((a,o)=>a+(CUSCFG[o.id].mYm?+CUSCFG[o.id].mV||0:v0(o)),0),tot=t.filter(o=>!cfg(o)).reduce((a,o)=>a+v0(o),0);return tot?{ym:VANG.ym,v:Math.round(Math.max(0,VANG.v-feito)*v0(c)/tot*100)/100}:null;}
+  return null;}
+function custoValK(c,k){const m=custoMuda(c);return m&&ymAdd(ymNow(),k)>=m.ym?m.v:(+c.valor||0);}
+// custos do mês k já com o valor daquele mês
+function custosK(k){return CUSTOS.filter(c=>custoAtivoK(c,k)).map(c=>{const v=custoValK(c,k);return v===(+c.valor||0)?c:Object.assign({},c,{valor:v});});}
+// quando o mês da mudança chega, o valor novo passa a valer no cadastro
+function aplicaMuda(){CUSTOS.forEach(c=>{if(c.valor0==null)c.valor0=+c.valor||0;});const now=ymNow();CUSTOS.map(c=>{const m=custoMuda(c);return [c,m&&m.ym<=now?m.v:c.valor0];}).forEach(([c,v])=>{c.valor=v;});}
 // custo antigo sem mês registrado (veio da planilha): 'Pago' conta como pago em out/2026; não pago conta como pendente desde out/2026
 function custoQuitado(c){return +c.tt>0&&(+c.pg||0)>=+c.tt;}
 // mês mais antigo que está em aberto
@@ -1137,7 +1154,7 @@ async function marcarPago(c){const late=custoLate(c);
   let l=false,err=false;try{l=await lancarCustoNoFluxo(c,pg,ref);}catch(e){err=true;diag('fluxo auto falhou: '+(e&&e.message));}
   if(err)toastErr('Pago, mas a saída no fluxo não foi. Lança no Fluxo de caixa.');else toast('Pago'+(tt>0?' '+pg+'/'+tt:'')+(l?' · lançado no fluxo ✓':' · já estava no fluxo'));await loadCustos();await loadFluxo();}
 async function desmarcarPago(c,val){const tt=+c.tt||0,was=custoPagoMes(c),pg=(was&&tt>0)?Math.max((+c.pg||0)-1,0):(+c.pg||0);
-  await restWrite('PATCH','custos',{status:val,mespg:null,pg:pg},'id=eq.'+encodeURIComponent(c.id));
+  await restWrite('PATCH','custos',{status:val,mespg:was?custoMesPg(c):custoDesde(c),pg:pg},'id=eq.'+encodeURIComponent(c.id));
   let r=false;if(was){try{r=await removerCustoDoFluxo(c,+c.pg||0);}catch(e){diag('remover do fluxo falhou: '+(e&&e.message));}}
   toast(val+(r?' · removido do fluxo':''));await loadCustos();await loadFluxo();}
 async function setCustoStatus(id,val){const c=CUSTOS.find(x=>x.id===id);if(!c)return;if(val==='Atrasado')return;try{if(val==='Pago')await marcarPago(c);else await desmarcarPago(c,val);}catch(e){writeErr(e);}}
@@ -1157,7 +1174,7 @@ function custosList(list){if(isV2()&&list.length&&!list.every(c=>c.fim||(custoQu
 let cEmp='ADmídia';
 function setCEmp(e){cEmp=e;renderCustos();}
 function cPartes(c){const nm=e=>({admidia:'ADmídia',onpro:'OnPro',adled:'ADled'}[sk(e)]||e||'—');if(isCombo(c)){const p=(c.ppri!=null?+c.ppri:50)/100;return [[nm(c.emp),p],[nm(c.emp2),1-p]];}if(['ao','aeo','ambas','onproeadmidia','admidiaeonpro'].includes(sk(c.emp)))return [['OnPro',.5],['ADmídia',.5]];return [[nm(c.emp),1]];}
-function renderCustoEmp(chips){const per=cPeriodo||ymNow(),k=Math.max(0,ymDiff(ymNow(),per)),base=CUSTOS.filter(c=>custoAtivoK(c,k));
+function renderCustoEmp(chips){const per=cPeriodo||ymNow(),k=Math.max(0,ymDiff(ymNow(),per)),base=custosK(k);
   const ord=['ADmídia','OnPro','ADled'],emps=[...new Set(base.flatMap(c=>cPartes(c).map(p=>p[0])))].sort((a,b)=>((ord.indexOf(a)+1)||9)-((ord.indexOf(b)+1)||9));if(!emps.includes(cEmp)&&emps.length)cEmp=emps[0];
   const its=base.map(c=>{const pt=cPartes(c),own=pt.find(p=>p[0]===cEmp);return own&&own[1]>0?{c,f:own[1],v:(+c.valor||0)*own[1],outras:pt.filter(p=>p[0]!==cEmp).map(p=>p[0])}:null;}).filter(Boolean);
   const gr=x=>x.c.grupo==='Salário'||x.c.grupo==='Investimento'?x.c.grupo:'Fixo',soma=a=>a.reduce((n,x)=>n+x.v,0),tot=g=>soma(its.filter(x=>gr(x)===g)),G=[['Fixo','Custo fixo'],['Salário','Salário'],['Investimento','Investimento']];
@@ -1190,9 +1207,9 @@ function renderCustos(){
     document.getElementById('content').innerHTML=chips+'<div class="count">'+list.length+' encerradas/quitadas</div><div class="ctbl"><div class="krow h ks"><span>Custo</span>'+(document.body.classList.contains('ct3')?'<span>Meses</span>':'')+'<span>Venc</span><span>Parcelas</span><span>Valor</span><span>Status</span></div>'+(list.length?list.map(custoRow).join(''):'<div class="empty">Nenhuma encerrada.</div>')+'</div>';return;
   }
   const months=monthOpts(48);
-  const totK=kk=>CUSTOS.filter(c=>custoAtivoK(c,kk)).reduce((a,c)=>a+(+c.valor||0),0);
+  const totK=kk=>custosK(kk).reduce((a,c)=>a+(+c.valor||0),0);
   const psel='<div class="ph" style="margin:0 0 8px;font-weight:700">Custo por mês <small style="color:var(--muted);font-weight:500">· toca no mês pra ver a projeção</small></div><div class="mstrip">'+months.filter((m,i)=>i<(ehCel()?5:12)||CMAIS||per===m.ym).map(m=>'<div class="ms'+(per===m.ym?' on':'')+'" onclick="setCPeriodo(\''+m.ym+'\')"><small>'+(m.k===0?'Este mês':m.lbl)+'</small><b>'+brlk(totK(m.k))+'</b></div>').join('')+(months.length>12?'<div class="ms msmore" onclick="CMAIS=!CMAIS;renderCustos()"><small>'+(CMAIS?'mostrar menos':'mais meses')+'</small><b>'+(CMAIS?'−':'+ '+(months.length-(ehCel()?5:12)))+'</b></div>':'')+'</div>'+projDiff(k);
-  const base=CUSTOS.filter(c=>custoAtivoK(c,k));
+  const base=custosK(k);
   const tot=g=>base.filter(c=>c.grupo===g).reduce((a,c)=>a+(+c.valor||0),0);
   const totalMes=tot('Fixo')+tot('Investimento')+tot('Salário');
   let list=base.filter(c=>cClasse==='todos'||c.grupo===cClasse);
@@ -1207,26 +1224,29 @@ function renderCustos(){
   const resumo='<div class="count">'+list.length+' custos · '+(months.find(m=>m.ym===per)||{lbl:''}).lbl+'</div>';
   const sus=CUSTOS.filter(c=>c.fim&&+c.tt>0&&(+c.pg||0)<+c.tt);
   const alerta=sus.length?'<div class="panel" style="margin-bottom:14px;border:1px solid var(--red);background:var(--red-s)"><div style="font-weight:700;color:var(--red);margin-bottom:6px">⚠ '+sus.length+(sus.length>1?' contas encerradas ainda têm':' conta encerrada ainda tem')+' parcelas faltando</div>'+sus.map(c=>'<div style="display:flex;justify-content:space-between;gap:4px 10px;flex-wrap:wrap;padding:5px 0;font-size:14px"><span><b>'+esc(c.fornecedor||c.descricao)+'</b> · '+brl(c.valor)+' · dia '+(c.venc||'—')+' · '+(+c.pg||0)+'/'+(+c.tt)+'</span><span style="display:flex;gap:16px;white-space:nowrap"><a href="#" style="color:var(--red);font-weight:700" onclick="event.preventDefault();custoCancelei(\''+c.id+'\')">Cancelei</a><a href="#" style="color:var(--accent);font-weight:700" onclick="event.preventDefault();openCustoForm(\''+c.id+'\')">abrir e reativar</a></span></div>').join('')+'<div style="font-size:12px;color:var(--muted);margin-top:4px">Se ainda está pagando, abre e clica em ↩ Reativar. Se quitou antes, ajusta as parcelas pagas.</div></div>':'';
+  const semT=CUSTOS.filter(c=>!c.fim&&c.grupo==='Investimento'&&!(+c.tt>0));
+  const semTH=semT.length?'<div class="panel" style="margin-bottom:14px;border:1px solid #f5a524"><div style="font-weight:700;margin-bottom:6px">'+semT.length+(semT.length>1?' parcelas sem':' parcela sem')+' o total preenchido</div>'+semT.map(c=>'<div style="display:flex;justify-content:space-between;gap:10px;padding:5px 0;font-size:14px"><span><b>'+esc(c.fornecedor||c.descricao)+'</b> · '+brl(c.valor)+'</span><a href="#" style="color:var(--accent);font-weight:700;white-space:nowrap" onclick="event.preventDefault();openCustoForm(\''+c.id+'\')">preencher</a></div>').join('')+'<div style="font-size:12px;color:var(--muted);margin-top:4px">Sem o total, só a próxima parcela entra nos meses da frente.</div></div>':'';
   // conta com 1ª parcela em mês futuro não pesa neste mês, mas não pode sumir da tela
   const depois=k>0?[]:CUSTOS.filter(c=>!c.fim&&!custoQuitado(c)&&custoOff(c)>0&&(cClasse==='todos'||c.grupo===cClasse)).sort((a,b)=>custoOff(a)-custoOff(b)||(+a.venc||99)-(+b.venc||99));
   const depoisH=depois.length?'<div class="ctbl" style="margin-top:14px">'+grpHead('var(--faint)','Começam depois',depois.length,depois.reduce((a,c)=>a+(+c.valor||0),0))+depois.map(custoRow).join('')+'</div>':'';
-  document.getElementById('content').innerHTML=psel+chips+alerta+kpis+extra+resumo+(k>0?custosFuturo(list,k):custosList(list))+depoisH;
+  document.getElementById('content').innerHTML=psel+chips+alerta+semTH+kpis+extra+resumo+(k>0?custosFuturo(list,k):custosList(list))+depoisH;
   const on=document.querySelector('.mstrip .ms.on');if(on&&on.scrollIntoView)on.scrollIntoView({block:'nearest',inline:'center'});
 }
 // projeção longa (4 anos): mês a mês, agrupado por ano; clicar abre o mês
-function openProjAnos(){const ms=monthOpts(48),tot=ms.map(m=>({m,v:CUSTOS.filter(c=>custoAtivoK(c,m.k)).reduce((a,c)=>a+(+c.valor||0),0)}));const mx=Math.max(1,...tot.map(x=>x.v));
+function openProjAnos(){const ms=monthOpts(48),tot=ms.map(m=>({m,v:custosK(m.k).reduce((a,c)=>a+(+c.valor||0),0)}));const mx=Math.max(1,...tot.map(x=>x.v));
   const anos=[...new Set(ms.map(m=>m.ym.slice(0,4)))];
-  document.getElementById('modal').innerHTML='<h3>Custos previstos · próximos 4 anos</h3><div class="note" style="margin-bottom:10px">Fixos e salários continuam todo mês; parcelas somem quando quitam. Toca num mês pra ver o detalhe.</div>'+anos.map(a=>'<div style="font-weight:800;margin:14px 0 6px">'+a+'</div>'+tot.filter(x=>x.m.ym.startsWith(a)).map(x=>'<div onclick="closeOv();setCPeriodo(\''+x.m.ym+'\')" style="display:grid;grid-template-columns:70px 1fr 120px;gap:10px;align-items:center;padding:5px 0;cursor:pointer;font-size:13.5px"><span>'+(x.m.k===0?'Este mês':x.m.lbl)+'</span><span style="height:8px;background:var(--bg);border-radius:4px;overflow:hidden"><i style="display:block;height:100%;width:'+Math.round(100*x.v/mx)+'%;background:var(--accent);border-radius:4px"></i></span><b style="text-align:right">'+brl(x.v)+'</b></div>').join('')).join('')+'<div class="fbtns" style="margin-top:14px"><button class="cancel" onclick="closeOv()">Fechar</button></div>';
+  document.getElementById('modal').innerHTML='<h3>Custos previstos · próximos 4 anos</h3><div class="note" style="margin-bottom:10px">Contas fixas e salários se repetem com o valor de hoje; parcelas somem quando quitam. Quanto mais longe o mês, menos ele vale como previsão. Toca num mês pra ver o detalhe.</div>'+anos.map(a=>'<div style="font-weight:800;margin:14px 0 6px">'+a+'</div>'+tot.filter(x=>x.m.ym.startsWith(a)).map(x=>'<div onclick="closeOv();setCPeriodo(\''+x.m.ym+'\')" style="display:grid;grid-template-columns:70px 1fr 120px;gap:10px;align-items:center;padding:5px 0;cursor:pointer;font-size:13.5px"><span>'+(x.m.k===0?'Este mês':x.m.lbl)+'</span><span style="height:8px;background:var(--bg);border-radius:4px;overflow:hidden"><i style="display:block;height:100%;width:'+Math.round(100*x.v/mx)+'%;background:var(--accent);border-radius:4px"></i></span><b style="text-align:right">'+brl(x.v)+'</b></div>').join('')).join('')+'<div class="fbtns" style="margin-top:14px"><button class="cancel" onclick="closeOv()">Fechar</button></div>';
   document.getElementById('ov').classList.add('open');}
 // diferença do mês escolhido pro mês atual: o que quita e o que começa
-function projDiff(k){if(!k)return '';const a0=CUSTOS.filter(c=>custoAtivoK(c,0)),ak=CUSTOS.filter(c=>custoAtivoK(c,k));
+function projDiff(k){if(!k)return '';const a0=custosK(0),ak=custosK(k),i0=new Map(a0.map(c=>[c.id,c])),ik=new Map(ak.map(c=>[c.id,c]));
   const t0=a0.reduce((x,c)=>x+(+c.valor||0),0),tk=ak.reduce((x,c)=>x+(+c.valor||0),0),d=tk-t0;
-  const sai=a0.filter(c=>!ak.includes(c)),ent=ak.filter(c=>!a0.includes(c));const lbl=(monthOpts(k+1)[k]||{}).lbl||'';
+  const sai=a0.filter(c=>!ik.has(c.id)),ent=ak.filter(c=>!i0.has(c.id)),mud=ak.filter(c=>i0.has(c.id)&&Math.abs(i0.get(c.id).valor-c.valor)>0.004),somaG=g=>ak.filter(c=>c.grupo===g).reduce((x,c)=>x+(+c.valor||0),0);const lbl=(monthOpts(k+1)[k]||{}).lbl||'';
   const nm=c=>esc(c.fornecedor||c.descricao)+' <span style="color:var(--faint)">'+brl(c.valor)+'</span>';
-  return '<div class="panel" style="margin-bottom:14px;padding:14px 18px"><div style="font-size:15px">Em <b>'+lbl+'</b> o custo previsto é <b>'+brl(tk)+'</b>, '+(d===0?'igual a este mês':'<b style="color:'+(d<0?'var(--green)':'var(--red)')+'">'+brl(Math.abs(d))+(d<0?' a menos':' a mais')+'</b> que este mês')+'.</div>'
+  return '<div class="panel" style="margin-bottom:14px;padding:14px 18px"><div style="font-size:15px">Em <b>'+lbl+'</b> o custo previsto é <b>'+brl(tk)+'</b>, '+(d===0?'igual a este mês':'<b style="color:'+(d<0?'var(--green)':'var(--red)')+'">'+brl(Math.abs(d))+(d<0?' a menos':' a mais')+'</b> que este mês')+'.</div><div style="font-size:13.5px;margin-top:10px;max-width:420px">'+[['Contas fixas',somaG('Fixo'),'todo mês'],['Salários',somaG('Salário'),'todo mês'],['Parcelas',somaG('Investimento'),'até quitar']].map(x=>'<div style="display:grid;grid-template-columns:1fr 90px 110px;gap:8px;padding:4px 0;border-top:1px solid var(--line)"><span>'+x[0]+'</span><span style="color:var(--muted)">'+x[2]+'</span><b style="text-align:right">'+brl(x[1])+'</b></div>').join('')+'</div>'
     +(sai.length?'<div style="font-size:13px;margin-top:8px"><span style="color:var(--green);font-weight:700">Saem (quitam até lá):</span> '+sai.map(nm).join(' · ')+'</div>':'')
+    +(mud.length?'<div style="font-size:13px;margin-top:6px"><span style="color:var(--accent);font-weight:700">Mudam de valor:</span> '+mud.map(c=>esc(c.fornecedor||c.descricao)+' <span style="color:var(--faint)">'+brl(i0.get(c.id).valor)+' → '+brl(c.valor)+'</span>').join(' · ')+'</div>':'')
     +(ent.length?'<div style="font-size:13px;margin-top:6px"><span style="color:var(--red);font-weight:700">Entram:</span> '+ent.map(nm).join(' · ')+'</div>':'')+'</div>';}
-function projMeses(){return monthOpts(6).map(f=>{const b=CUSTOS.filter(c=>custoAtivoK(c,f.k));return {lbl:f.lbl,k:f.k,v:b.reduce((a,c)=>a+(+c.valor||0),0),n:b.length};});}
+function projMeses(){return monthOpts(6).map(f=>{const b=custosK(f.k);return {lbl:f.lbl,k:f.k,v:b.reduce((a,c)=>a+(+c.valor||0),0),n:b.length};});}
 // receita mensal prevista: ADmídia = soma das mensalidades dos clientes ativos; OnPro = média das entradas OnPro dos últimos 3 meses (ou o recebido do mês no Asaas)
 function receitaPrev(){
   const ad=CLIENTES.filter(c=>!isLed(c)&&!isUnico(c)&&sk(c.forma||'')!=='permuta'&&!['permuta','cancelado','encerrado'].includes(sk(c.status))).reduce((a,c)=>a+(+c.valor||0),0);
@@ -1244,9 +1264,9 @@ function projecaoCustos(){
 }
 function openProjMes(k){
   const f=monthOpts(6).find(x=>x.k===k);if(!f)return;
-  const list=CUSTOS.filter(c=>custoAtivoK(c,k));const total=list.reduce((a,c)=>a+(+c.valor||0),0);
+  const list=custosK(k);const total=list.reduce((a,c)=>a+(+c.valor||0),0);
   const grp=g=>{const l=list.filter(c=>c.grupo===g).sort((a,b)=>(+b.valor||0)-(+a.valor||0));if(!l.length)return '';const t=l.reduce((a,c)=>a+(+c.valor||0),0);
-    return '<div class="pg-h"><span class="dot" style="background:'+(GCOL[sk(g)]||'#999')+'"></span>'+g+'<span class="pg-t">'+brl(t)+'</span></div>'+l.map(c=>{const rest=(+c.tt>0)?(' · '+Math.min((+c.pg||0)+k-custoOff(c)+(custoPagoMes(c)?0:1),+c.tt)+'/'+(+c.tt)):'';const emp=isCombo(c)?'OnPro e ADmídia':(c.emp||'');return '<div class="pg-r"><span class="pg-n">'+esc(c.fornecedor||c.descricao)+'<small>'+esc(emp)+rest+'</small></span><span class="pg-v">'+brl(c.valor)+'</span></div>';}).join('');};
+    return '<div class="pg-h"><span class="dot" style="background:'+(GCOL[sk(g)]||'#999')+'"></span>'+g+'<span class="pg-t">'+brl(t)+'</span></div>'+l.map(c=>{const rest=(+c.tt>0)?(' · '+custoParcN(c,k)+'/'+(+c.tt)):'';const emp=isCombo(c)?'OnPro e ADmídia':(c.emp||'');return '<div class="pg-r"><span class="pg-n">'+esc(c.fornecedor||c.descricao)+'<small>'+esc(emp)+rest+'</small></span><span class="pg-v">'+brl(c.valor)+'</span></div>';}).join('');};
   document.getElementById('modal').innerHTML='<h3>Custos previstos · '+f.lbl+'</h3><div class="pg-total">'+list.length+' custos · <b>'+brl(total)+'</b></div>'+GRUPOS.map(grp).join('')+'<div class="note" style="margin-top:10px">Parcelas mostram em qual número estarão nesse mês; investimentos somem quando quitam.</div><div class="fbtns" style="margin-top:14px"><button class="cancel" onclick="closeOv()">Fechar</button></div>';
   document.getElementById('ov').classList.add('open');
 }
@@ -1270,6 +1290,7 @@ function openCustoForm(id){
     '<div class="ff"><div><div class="flg">Valor mensal (R$)</div><input class="fi" id="k-valor" type="text" inputmode="decimal" placeholder="0,00" oninput="moneyMask(this)" value="'+fmtMoney(c.valor)+'"></div><div><div class="flg">Forma</div><input class="fi" id="k-forma" value="'+esc(c.forma||'')+'" placeholder="Pix / Boleto"></div></div>'+
     '<div class="ff"><div><div class="flg">Dia vencimento</div><input class="fi" id="k-venc" type="number" min="1" max="31" value="'+(c.venc||'')+'"'+(id?'':' oninput="sugProxK(this.value)"')+'></div><div><div class="flg">Parcelas pagas / total</div><div style="display:flex;gap:6px"><input class="fi" id="k-pg" type="number" placeholder="pagas" value="'+(c.pg?c.pg:'')+'"><input class="fi" id="k-tt" type="number" placeholder="total" value="'+(c.tt?c.tt:'')+'"></div></div></div>'+
     '<div class="flg">Primeira parcela / próxima conta <span style="font-weight:400;color:var(--faint)">(mês em que vence a próxima)</span></div><select class="fi" id="k-prox" onchange="this.dataset.mexeu=1">'+(()=>{const cur=proxCustoDefault(c),now=ymNow();const ms=[];for(let k=-3;k<=12;k++)ms.push(ymAdd(now,k));if(!ms.includes(cur))ms.unshift(cur);return ms.map(m=>'<option value="'+m+'" '+(m===cur?'selected':'')+'>'+ymLabel(m)+(m===now?' (este mês)':'')+'</option>').join('');})()+'</select>'+
+    (()=>{const m=id?custoMuda(c):null,fut=m&&m.ym>ymNow()?m:null,ms=[];for(let k=1;k<=24;k++)ms.push(ymAdd(ymNow(),k));if(fut&&!ms.includes(fut.ym))ms.push(fut.ym);return '<div class="ff"><div><div class="flg">Vai mudar de valor?</div><select class="fi" id="k-mym"><option value="">Não</option>'+ms.map(x=>'<option value="'+x+'"'+(fut&&fut.ym===x?' selected':'')+'>a partir de '+ymLabel(x)+'</option>').join('')+'</select></div><div><div class="flg">Novo valor (R$)</div><input class="fi" id="k-mv" type="text" inputmode="decimal" placeholder="0,00" oninput="moneyMask(this)" value="'+(fut?fmtMoney(fut.v):'')+'"></div></div>';})()+
     '<div class="ff"><div><div class="flg">Empresa</div>'+empSel('k',c)+'</div><div>'+rateioHtml('k',c)+'</div></div>'+
     '<div class="flg">Observação</div><textarea class="fi" id="k-obs" rows="2" placeholder="Anote algo sobre esse custo...">'+esc(c.obs||'')+'</textarea>'+
     '<div class="mbtns">'+(id?'<button class="del-confirm" style="flex:.5" onclick="delCusto(\''+id+'\')">Excluir</button>':'')+(id?'<button class="cancel" style="flex:.8" onclick="toggleCustoFim(\''+id+'\')">'+(c.fim?'↩ Reativar':'✓ Encerrar')+'</button>':'')+'<button class="cancel" onclick="closeOv()">Cancelar</button><button class="save" onclick="saveCusto()">Salvar</button></div>'+
@@ -1284,9 +1305,11 @@ async function _saveCusto(){
   const row={id:custEditId||('cx'+Date.now()),grupo:g('grupo'),data:old?old.data:(new Date().toLocaleDateString('pt-BR')),fornecedor:g('fornecedor'),descricao:g('descricao'),emp:E.emp,emp2:E.emp2,ppri:E.ppri,forma:g('forma'),valor:parseMoney(g('valor')),venc:parseInt(g('venc'))||null,pg:parseInt(g('pg'))||0,tt:parseInt(g('tt'))||0,status:g('status'),fim:old?!!old.fim:false,obs:g('obs'),mespg:old?(old.mespg||ymNow()):ymNow()};
   const prox=g('prox');if(sk(row.status)!=='pago'&&prox&&(!old||prox!==proxCustoDefault(old)||sk(old.status)==='pago'))row.mespg=prox;
   if(!row.fornecedor&&!row.descricao){toast('Põe fornecedor ou descrição');return;}
+  const mYm=g('mym'),mV=parseMoney(g('mv'));if(mYm&&!(mV>0)){toast('Põe o novo valor');return;}
+  const mOld=old?custoMuda(old):null,mMud=(mYm||'')!==(mOld?mOld.ym:'')||(mYm&&Math.abs(mV-mOld.v)>0.004);
   let virouPago=false,refAt=null;if(sk(row.status)==='pago'&&!(old&&custoPagoMes(old))&&!(old&&sk(old.status)==='pago')){virouPago=true;refAt=old?custoDesde(old):ymNow();row.mespg=refAt;if(row.tt>0&&(old?row.pg===(+old.pg||0):row.pg===0))row.pg=Math.min(row.pg+1,row.tt);}
   let refPg=null;if(virouPago&&old&&custoLate(old)>=2){refPg=custoDesde(old);row.status='Em aberto';row.mespg=ymAdd(refPg,1);}
-  try{await upsertSafe('custos',row);let msg=custEditId?'Salvo ✓':'Custo adicionado ✓';
+  try{await upsertSafe('custos',row);if(mMud){const x=Object.assign({},CUSCFG[row.id]||{},{mYm:mYm||'',mV:mYm?mV:0});await upsertSafe('tarefas',{id:'cuscfg_'+row.id,texto:JSON.stringify(x),feito:false});CUSCFG[row.id]=x;}let msg=custEditId?'Salvo ✓':'Custo adicionado ✓';
     if(virouPago){try{const l=await lancarCustoNoFluxo(row,row.pg,refPg||refAt);msg+=(refPg?' · pagou '+ymLabel(refPg)+', ainda falta '+(custoLate(old)-1):' · Pago')+(l?' · lançado no fluxo ✓':' · já estava no fluxo');}catch(e){diag('saída (form) falhou: '+(e&&e.message));msg='';toastErr('Salvo como Pago, mas a saída no fluxo não foi. Lança no Fluxo de caixa.');}await loadFluxo();}
     if(msg)toast(msg);closeOv();await loadCustos();}catch(e){console.warn('saveCusto',e);toastErr('Erro ao salvar: '+((e&&e.message)||'tenta de novo'));}
 }
@@ -1526,7 +1549,7 @@ function clientesV2(list){
 // mês futuro: lista prevista por grupo, sem status (nada está atrasado no futuro)
 function custosFuturo(list,k){let h='<div class="ctbl"><div class="krow h kf"><span>Custo</span><span>Venc</span><span>Parcela</span><span>Valor</span><span></span></div>';
   GRUPOS.forEach(g=>{const it=list.filter(c=>c.grupo===g).sort((a,b)=>(a.venc||99)-(b.venc||99));if(!it.length)return;h+=grpHead(GCOL[sk(g)]||'#999',g,it.length,it.reduce((a,c)=>a+(+c.valor||0),0))
-    +it.map(c=>{const tt=+c.tt||0,n=tt?Math.min((+c.pg||0)+k-custoOff(c)+(custoPagoMes(c)?0:1),tt):0;return '<div class="krow kf" style="cursor:pointer" onclick="openCustoForm(\''+c.id+'\')"><span class="k-nm"><b>'+esc(c.fornecedor||c.descricao)+'</b></span><span>'+(c.venc?'dia '+String(c.venc).padStart(2,'0'):'—')+'</span><span>'+(tt?n+'/'+tt:'—')+'</span><span class="k-val"><b>'+brl(c.valor)+'</b></span><span style="color:var(--faint);font-size:12px">previsto</span></div>';}).join('');});
+    +it.map(c=>{const tt=+c.tt||0,n=custoParcN(c,k);return '<div class="krow kf" style="cursor:pointer" onclick="openCustoForm(\''+c.id+'\')"><span class="k-nm"><b>'+esc(c.fornecedor||c.descricao)+'</b></span><span>'+(c.venc?'dia '+String(c.venc).padStart(2,'0'):'—')+'</span><span>'+(tt?n+'/'+tt:'—')+'</span><span class="k-val"><b>'+brl(c.valor)+'</b></span><span style="color:var(--faint);font-size:12px">previsto</span></div>';}).join('');});
   return h+'</div>';}
 function custosV2(list){
   const G=[['Atrasadas','var(--red)',c=>statusCusto(c)==='Atrasado'],['A vencer','var(--accent)',c=>['Em aberto','Urgente'].includes(statusCusto(c))],['Pagas este mês','var(--green)',c=>statusCusto(c)==='Pago']];
