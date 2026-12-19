@@ -666,7 +666,7 @@ function proxCobDefault(c){const s=sk(c.status||''),now=ymNow();if(c.mespg){retu
 function effSt(c){const s=sk(c.status);if(['permuta','cancelado'].includes(s))return s;if(typeof cliEncerrado==='function'&&cliEncerrado(c)&&(cliLate(c)<1))return 'cancelado';if(cliQuitado(c))return 'pago';if(['urgente','naopago'].includes(s)){if(cliLate(c)>=1||!(parseInt(c.venc)||0))return s;return 'emaberto';}if(cliLate(c)>=1)return 'naopago';if(s==='pago'&&cliMesPg(c)<ymNow())return 'emaberto';return s;}
 function nextMonths(n){const out=[];const d=new Date();for(let i=1;i<=n;i++){const m=new Date(d.getFullYear(),d.getMonth()+i,1);const mm=String(m.getMonth()+1).padStart(2,'0');out.push({ym:m.getFullYear()+'-'+mm,lbl:(MES[mm]||mm)+'/'+String(m.getFullYear()).slice(2)});}return out;}
 
-const BUILD='1219-0056';
+const BUILD='1219-0059';
 // auto-atualização: compara com version.txt (sem cache) e recarrega com a versão nova
 async function checkBuild(){try{const r=await fetch('version.txt?ts='+Date.now(),{cache:'no-store'});if(!r.ok)return;const v=(await r.text()).trim();if(v&&v!==BUILD&&!sessionStorage.getItem('reload_'+v)){sessionStorage.setItem('reload_'+v,'1');location.replace(location.pathname+'?v='+v);}}catch(_){}}
 document.addEventListener("DOMContentLoaded",()=>{const v=document.getElementById("ver");if(v){v.textContent="versão "+BUILD+" · copiar diagnóstico";v.onclick=copiarDiag;v.style.cursor="pointer";}});checkBuild();document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')checkBuild();});setInterval(checkBuild,5*60*1000);
@@ -754,7 +754,7 @@ function ehCel(){try{return matchMedia('(max-width:720px)').matches;}catch(e){re
 try{matchMedia('(max-width:720px)').addEventListener('change',()=>{const o=document.getElementById('ov');if(cloaded&&!(o&&o.classList.contains('open')))renderActive();});}catch(e){}
 function renderTabs(){renderSide();document.getElementById('tabbar').innerHTML=TABS.map(t=>'<div class="tb '+(tab===t[0]?'on':'')+'" onclick="go(\''+t[0]+'\')">'+t[1]+'</div>').join('');
   const nb=document.getElementById('newbtn');if(tab==='clientes'){nb.style.display='';nb.textContent='+ Cliente';}else if(tab==='vendas'){nb.style.display='';nb.textContent='+ Venda';}else if(tab==='custos'){nb.style.display='';nb.textContent='+ Custo';}else if(tab==='fluxo'){nb.style.display='';nb.textContent='+ Lançamento';}else if(tab==='dm'){nb.style.display='';nb.textContent='+ Lançar';}else nb.style.display='none';}
-function go(t){tab=t;document.getElementById('q').value='';renderActive();window.scrollTo(0,0);}
+function go(t){tab=t;cPeriodo='';document.getElementById('q').value='';renderActive();window.scrollTo(0,0);}
 function renderActive(){renderTabs();({overview:renderOverview,clientes:renderClientes,base:renderBase,vendas:renderVendas,fluxo:renderFluxo,custos:renderCustos,dm:renderDM,dre:renderDRE}[tab]||renderOverview)();}
 
 function fluxoFilt(){return mesF==='todos'?FLUXO:FLUXO.filter(t=>t.mes===mesF);}
@@ -1107,7 +1107,7 @@ function custoAtivoK(c,k){if(c.fim)return false;if(k===0&&custoPagoMes(c))return
   if(tt>0){const falta=tt-(+c.pg||0);return falta>0&&(k===0||ymDiff(de,ym)<falta);} // vale pra qualquer grupo; conta a partir da parcela mais antiga em aberto
   if(c.grupo==='Investimento'&&k>0)return ym===de; // parcela sem total: não dá pra saber quando acaba, só entra a próxima
   return true;}
-function custoParcN(c,k){const tt=+c.tt||0,pg=+c.pg||0;if(!tt)return 0;if(k===0&&custoPagoMes(c))return Math.min(pg,tt);return Math.min(pg+1+Math.max(0,ymDiff(custoDesde(c),ymAdd(ymNow(),k))),tt);}
+function custoParcN(c,k){const tt=+c.tt||0,pg=+c.pg||0;if(!tt)return 0;if(k===0&&custoPagoMes(c))return Math.max(1,Math.min(pg,tt)-ymDiff(ymNow(),custoMesPg(c)));return Math.min(pg+1+Math.max(0,ymDiff(custoDesde(c),ymAdd(ymNow(),k))),tt);}
 // ===== custo que muda de valor a partir de um mês (cuscfg_<id>: mYm, mV) =====
 let CUSCFG={};
 // Davi (19/12/2026): Sistema Vanguarda cai pra R$ 500 no total a partir de jul/2027; dividido entre os cadastros na proporção de hoje
@@ -1153,7 +1153,12 @@ async function marcarPago(c){const late=custoLate(c);
   await restWrite('PATCH','custos',{status:'Pago',mespg:ref,pg:pg},'id=eq.'+encodeURIComponent(c.id));
   let l=false,err=false;try{l=await lancarCustoNoFluxo(c,pg,ref);}catch(e){err=true;diag('fluxo auto falhou: '+(e&&e.message));}
   if(err)toastErr('Pago, mas a saída no fluxo não foi. Lança no Fluxo de caixa.');else toast('Pago'+(tt>0?' '+pg+'/'+tt:'')+(l?' · lançado no fluxo ✓':' · já estava no fluxo'));await loadCustos();await loadFluxo();}
-async function desmarcarPago(c,val){const tt=+c.tt||0,was=custoPagoMes(c),pg=(was&&tt>0)?Math.max((+c.pg||0)-1,0):(+c.pg||0);
+// paga da conta mais antiga em aberto até o mês escolhido (mês futuro): uma saída no fluxo por mês
+async function pagarCustoAte(id,ate){const c=CUSTOS.find(x=>x.id===id);if(!c||!custoPodePagar(c,ate))return;const de=custoDesde(c),n=ymDiff(de,ate)+1,tt=+c.tt||0,pg0=+c.pg||0;
+  await restWrite('PATCH','custos',{status:'Pago',mespg:ate,pg:tt>0?Math.min(pg0+n,tt):pg0},'id=eq.'+encodeURIComponent(id));
+  let ok=0,err=0;for(let i=0;i<n;i++){const m=ymAdd(de,i),o=Object.assign({},c,{valor:custoValK(c,ymDiff(ymNow(),m))});try{if(await lancarCustoNoFluxo(o,pg0+i+1,m))ok++;}catch(e){err++;diag('fluxo auto falhou: '+(e&&e.message));}}
+  if(err)toastErr('Pago, mas '+err+' saída'+(err>1?'s':'')+' no fluxo não foi. Lança no Fluxo de caixa.');else toast('Pago até '+ymLabel(ate)+(ok?' · lançado no fluxo ✓':' · já estava no fluxo'));await loadCustos();await loadFluxo();}
+async function desmarcarPago(c,val){if(custoPagoMes(c)&&custoMesPg(c)>ymNow()){toast('Está pago até '+ymLabel(custoMesPg(c))+'. Toca no mês verde pra desfazer.');renderActive();return;}const tt=+c.tt||0,was=custoPagoMes(c),pg=(was&&tt>0)?Math.max((+c.pg||0)-1,0):(+c.pg||0);
   await restWrite('PATCH','custos',{status:val,mespg:was?custoMesPg(c):custoDesde(c),pg:pg},'id=eq.'+encodeURIComponent(c.id));
   let r=false;if(was){try{r=await removerCustoDoFluxo(c,+c.pg||0);}catch(e){diag('remover do fluxo falhou: '+(e&&e.message));}}
   toast(val+(r?' · removido do fluxo':''));await loadCustos();await loadFluxo();}
@@ -1240,10 +1245,11 @@ function openProjAnos(){const ms=monthOpts(48),tot=ms.map(m=>({m,v:custosK(m.k).
 // diferença do mês escolhido pro mês atual: o que quita e o que começa
 function projDiff(k){if(!k)return '';const a0=custosK(0),ak=custosK(k),i0=new Map(a0.map(c=>[c.id,c])),ik=new Map(ak.map(c=>[c.id,c]));
   const t0=a0.reduce((x,c)=>x+(+c.valor||0),0),tk=ak.reduce((x,c)=>x+(+c.valor||0),0),d=tk-t0;
-  const sai=a0.filter(c=>!ik.has(c.id)),ent=ak.filter(c=>!i0.has(c.id)),mud=ak.filter(c=>i0.has(c.id)&&Math.abs(i0.get(c.id).valor-c.valor)>0.004),somaG=g=>ak.filter(c=>c.grupo===g).reduce((x,c)=>x+(+c.valor||0),0);const lbl=(monthOpts(k+1)[k]||{}).lbl||'';
+  const ymk=ymAdd(ymNow(),k),jaP=a0.filter(c=>!ik.has(c.id)&&custoPagoEm(c,ymk)),sai=a0.filter(c=>!ik.has(c.id)&&!custoPagoEm(c,ymk)),ent=ak.filter(c=>!i0.has(c.id)),mud=ak.filter(c=>i0.has(c.id)&&Math.abs(i0.get(c.id).valor-c.valor)>0.004),somaG=g=>ak.filter(c=>c.grupo===g).reduce((x,c)=>x+(+c.valor||0),0);const lbl=(monthOpts(k+1)[k]||{}).lbl||'';
   const nm=c=>esc(c.fornecedor||c.descricao)+' <span style="color:var(--faint)">'+brl(c.valor)+'</span>';
-  return '<div class="panel" style="margin-bottom:14px;padding:14px 18px"><div style="font-size:15px">Em <b>'+lbl+'</b> o custo previsto é <b>'+brl(tk)+'</b>, '+(d===0?'igual a este mês':'<b style="color:'+(d<0?'var(--green)':'var(--red)')+'">'+brl(Math.abs(d))+(d<0?' a menos':' a mais')+'</b> que este mês')+'.</div><div style="font-size:13.5px;margin-top:10px;max-width:420px">'+[['Contas fixas',somaG('Fixo'),'todo mês'],['Salários',somaG('Salário'),'todo mês'],['Parcelas',somaG('Investimento'),'até quitar']].map(x=>'<div style="display:grid;grid-template-columns:1fr 90px 110px;gap:8px;padding:4px 0;border-top:1px solid var(--line)"><span>'+x[0]+'</span><span style="color:var(--muted)">'+x[2]+'</span><b style="text-align:right">'+brl(x[1])+'</b></div>').join('')+'</div>'
+  return '<div class="panel" style="margin-bottom:14px;padding:14px 18px"><button class="save" style="padding:10px 16px;margin-bottom:12px;flex:none;border:0;border-radius:10px;font:inherit;font-weight:700;cursor:pointer" onclick="setCPeriodo(\'\')">← Voltar pra este mês</button><div style="font-size:15px">Em <b>'+lbl+'</b> o custo previsto é <b>'+brl(tk)+'</b>, '+(d===0?'igual a este mês':'<b style="color:'+(d<0?'var(--green)':'var(--red)')+'">'+brl(Math.abs(d))+(d<0?' a menos':' a mais')+'</b> que este mês')+'.</div><div style="font-size:13.5px;margin-top:10px;max-width:420px">'+[['Contas fixas',somaG('Fixo'),'todo mês'],['Salários',somaG('Salário'),'todo mês'],['Parcelas',somaG('Investimento'),'até quitar']].map(x=>'<div style="display:grid;grid-template-columns:1fr 90px 110px;gap:8px;padding:4px 0;border-top:1px solid var(--line)"><span>'+x[0]+'</span><span style="color:var(--muted)">'+x[2]+'</span><b style="text-align:right">'+brl(x[1])+'</b></div>').join('')+'</div>'
     +(sai.length?'<div style="font-size:13px;margin-top:8px"><span style="color:var(--green);font-weight:700">Saem (quitam até lá):</span> '+sai.map(nm).join(' · ')+'</div>':'')
+    +(jaP.length?'<div style="font-size:13px;margin-top:6px"><span style="color:var(--green);font-weight:700">Já pagas adiantado:</span> '+jaP.map(nm).join(' · ')+'</div>':'')
     +(mud.length?'<div style="font-size:13px;margin-top:6px"><span style="color:var(--accent);font-weight:700">Mudam de valor:</span> '+mud.map(c=>esc(c.fornecedor||c.descricao)+' <span style="color:var(--faint)">'+brl(i0.get(c.id).valor)+' → '+brl(c.valor)+'</span>').join(' · ')+'</div>':'')
     +(ent.length?'<div style="font-size:13px;margin-top:6px"><span style="color:var(--red);font-weight:700">Entram:</span> '+ent.map(nm).join(' · ')+'</div>':'')+'</div>';}
 function projMeses(){return monthOpts(6).map(f=>{const b=custosK(f.k);return {lbl:f.lbl,k:f.k,v:b.reduce((a,c)=>a+(+c.valor||0),0),n:b.length};});}
@@ -1466,18 +1472,21 @@ function cliInicio(c){const tt=+c.tt||0;if(!tt)return null;const pg=+c.pg||0,fir
 function janela(ini){const now=ymNow();let from=ymAdd(now,-2);if(ini&&ini>from)from=ini;const o=[];for(let k=0;k<5;k++)o.push(ymAdd(from,k));return o;}
 function mesStrip(c){const now=ymNow();let h='';const pay=CANW&&!isPermCli(c)&&sk(c.status)!=='permuta'&&effSt(c)!=='cancelado';for(const ym of janela(cliInicio(c))){const k=ymDiff(now,ym),st=cliMesSt(c,ym),ck=pay&&(st==='d'||st==='p'||(st==='f'&&k>=0));h+='<span class="'+st+(k===0?' now':'')+(ck?' ck':'')+'"'+(ck?' onclick="'+(st==='p'?'desfPop':'mesPop')+'(event,\'c\',\''+c.id+'\',\''+ym+'\')"':'')+'>'+MESABR[+ym.split('-')[1]-1]+'</span>';}return '<div class="m3">'+h+'</div>';}
 // custos: mesma faixa de meses
-function custoMesSt(c,ym){const now=ymNow();if(custoOff(c)){const ini=c.mespg;if(ym<ini)return 'n';return 'f';}
+function custoFimK(c){const f=(+c.tt||0)-(+c.pg||0);return +c.tt>0?ymAdd(custoDesde(c),f-1):'';}
+function custoPagoEm(c,ym){return !c.fim&&sk(c.status)==='pago'&&custoMesPg(c)>=ym;}
+function custoPodePagar(c,ym){if(!CANW||c.fim)return false;const de=custoDesde(c),f=custoFimK(c);return ym>=de&&(!f||ym<=f)&&ymDiff(de,ym)<12;}
+function custoMesSt(c,ym){const now=ymNow();if(ym>now&&custoPagoEm(c,ym))return 'p';const fk=custoFimK(c);if(ym>now&&fk&&ym>fk)return 'n';if(custoOff(c)){const ini=c.mespg;if(ym<ini)return 'n';return 'f';}
   const lt=custoLate(c),dev=[];if(lt>=1){const a=custoDesde(c);for(let i=0;i<lt;i++)dev.push(ymAdd(a,i));}
   if(dev.includes(ym))return 'd';if(ym>now)return 'f';const pago=custoPagoMes(c);if(ym===now&&!pago)return 'f';
   const ult=sk(c.status)==='pago'?(custoMesPg(c)||now):ymAdd(dev.length?dev[0]:custoDesde(c),-1);if(ym>ult)return 'f';const tt=+c.tt||0,pg=+c.pg||0;if(tt>0&&ymDiff(ym,ult)>=pg)return 'n';return 'p';}
-function custoStrip(c){if(c.fim||(custoQuitado(c)&&!custoPagoMes(c)))return '<div></div>';const now=ymNow();let h='';const ini=custoOff(c)?c.mespg:((+c.tt>0)?ymAdd(sk(c.status)==='pago'?ymAdd(custoMesPg(c)||now,1):custoDesde(c),-(+c.pg||0)):null);for(const ym of janela(ini)){const k=ymDiff(now,ym),st=custoMesSt(c,ym),ck=CANW&&(st==='d'||st==='p'||(st==='f'&&k===0&&!custoOff(c)));h+='<span class="'+st+(k===0?' now':'')+(ck?' ck':'')+'"'+(ck?' onclick="'+(st==='p'?'desfPop':'mesPop')+'(event,\'k\',\''+c.id+'\',\''+ym+'\')"':'')+'>'+MESABR[+ym.split('-')[1]-1]+'</span>';}return '<div class="m3">'+h+'</div>';}
+function custoStrip(c,ref){if(c.fim||(custoQuitado(c)&&!custoPagoMes(c)))return '<div></div>';const now=ymNow();let h='';const ini=custoOff(c)?c.mespg:((+c.tt>0)?ymAdd(sk(c.status)==='pago'?ymAdd(custoMesPg(c)||now,1):custoDesde(c),-(+c.pg||0)):null);for(const ym of (ref?[-2,-1,0,1,2].map(x=>ymAdd(ref,x)):janela(ini))){const k=ymDiff(now,ym),st=custoMesSt(c,ym),ck=CANW&&(st==='d'||st==='p'||(st==='f'&&k>=0&&custoPodePagar(c,ym)));h+='<span class="'+st+((ref?ym===ref:k===0)?' now':'')+(ck?' ck':'')+'"'+(ck?' onclick="'+(st==='p'?'desfPop':'mesPop')+'(event,\'k\',\''+c.id+'\',\''+ym+'\')"':'')+'>'+MESABR[+ym.split('-')[1]-1]+'</span>';}return '<div class="m3">'+h+'</div>';}
 // balãozinho "Pagou" ao clicar no mês
 function mesPop(ev,tipo,id,ym){ev.stopPropagation();const o=tipo==='c'?CLIENTES.find(x=>x.id===id):CUSTOS.find(x=>x.id===id);if(!o)return;
   let dev=[];if(tipo==='c')dev=cliMeses(o);else{const lt=custoLate(o);if(lt>=1){const a=custoDesde(o);for(let i=0;i<lt;i++)dev.push(ymAdd(a,i));}}
-  let k=dev.indexOf(ym)+1,meses;if(k>0)meses=dev.slice(0,k);else if(tipo==='c'){const first=dev.length?dev[0]:cliRefsPagar(o,1)[0].ref;if(ym<first)return;k=ymDiff(first,ym)+1;meses=[];for(let i=0;i<k;i++)meses.push(ymAdd(first,i));}else{k=dev.length+1;meses=dev.concat([ym]);}
-  const v=tipo==='c'?cliRefsPagar(o,k).reduce((a,x)=>a+x.val,0):(+o.valor||0)*k,nome=tipo==='c'?o.empresa:(o.fornecedor||o.descricao);
+  let k=dev.indexOf(ym)+1,meses;if(k>0)meses=dev.slice(0,k);else if(tipo==='c'){const first=dev.length?dev[0]:cliRefsPagar(o,1)[0].ref;if(ym<first)return;k=ymDiff(first,ym)+1;meses=[];for(let i=0;i<k;i++)meses.push(ymAdd(first,i));}else{const first=custoDesde(o);if(ym<first)return;k=ymDiff(first,ym)+1;meses=[];for(let i=0;i<k;i++)meses.push(ymAdd(first,i));}
+  const v=tipo==='c'?cliRefsPagar(o,k).reduce((a,x)=>a+x.val,0):meses.reduce((a,m)=>a+custoValK(o,ymDiff(ymNow(),m)),0),nome=tipo==='c'?o.empresa:(o.fornecedor||o.descricao);
   let el=document.getElementById('mpop');if(!el){el=document.createElement('div');el.id='mpop';document.body.appendChild(el);}
-  el.innerHTML='<div class="mp-t">'+esc(nome)+'</div><div class="mp-m">'+(tipo==='c'&&meses[meses.length-1]>ymNow()?'Pagou até '+ymLabel(meses[meses.length-1])+'<br><small>'+mesesTxt(meses)+' · '+k+(k>1?' meses':' mês')+'</small>':(k>1?'Quita '+mesesTxt(meses):mesesTxt(meses)+(dev.length?'':' · adiantado')))+'</div><div class="mp-v">'+brl(v)+' <small>'+(tipo==='c'?'entra':'sai')+' no fluxo</small></div><div class="mp-b"><button class="b3 o" onclick="mesPopClose()">Cancelar</button><button class="b3" onclick="mesPopOk(\''+tipo+'\',\''+id+'\','+k+',\''+meses[meses.length-1]+'\')">'+(tipo==='c'?'Pagou':'Paguei')+'</button></div>';
+  el.innerHTML='<div class="mp-t">'+esc(nome)+'</div><div class="mp-m">'+(meses[meses.length-1]>ymNow()?(tipo==='c'?'Pagou':'Paguei')+' até '+ymLabel(meses[meses.length-1])+'<br><small>'+mesesTxt(meses)+' · '+k+(k>1?' meses':' mês')+'</small>':(k>1?'Quita '+mesesTxt(meses):mesesTxt(meses)+(dev.length?'':' · adiantado')))+'</div><div class="mp-v">'+brl(v)+' <small>'+(tipo==='c'?'entra':'sai')+' no fluxo</small></div><div class="mp-b"><button class="b3 o" onclick="mesPopClose()">Cancelar</button><button class="b3" onclick="mesPopOk(\''+tipo+'\',\''+id+'\','+k+',\''+meses[meses.length-1]+'\')">'+(tipo==='c'?'Pagou':'Paguei')+'</button></div>';
   const r=ev.currentTarget.getBoundingClientRect();el.style.display='block';const w=250;let x=r.left+r.width/2-w/2+scrollX;x=Math.max(8,Math.min(x,scrollX+innerWidth-w-8));el.style.left=x+'px';popY(el,r);}
 
 // ===== desfazer pagamento: clica no mês verde → volta a dever e tira do fluxo =====
@@ -1499,7 +1508,7 @@ function desfPop(ev,tipo,id,ym){ev.stopPropagation();const o=tipo==='c'?CLIENTES
 async function desfOk(){const D=DESF;if(!D)return;const b=document.querySelector('#mpop .b3:not(.o)');if(b){if(b.dataset.busy)return;b.dataset.busy=1;b.textContent='Desfazendo…';}
   const del=[...document.querySelectorAll('#mpop input[type=checkbox]')].filter(x=>x.checked).map(x=>D.cs[+x.dataset.i].t.id);
   try{if(D.tipo==='c'){const c=CLIENTES.find(x=>x.id===D.id);const tt=+c.tt||0,pg=tt>0?Math.max(0,(+c.pg||0)-D.k):(+c.pg||0);await DB.collection('clientes').doc(D.id).update({status:'Em aberto',mespg:D.ym,pg});}
-    else{const c=CUSTOS.find(x=>x.id===D.id);const tt=+c.tt||0,pg=tt>0?Math.max(0,(+c.pg||0)-D.k):(+c.pg||0);await restWrite('PATCH','custos',{status:'Em aberto',mespg:D.ym,pg,fim:false},'id=eq.'+encodeURIComponent(D.id));}
+    else{const c=CUSTOS.find(x=>x.id===D.id);const tt=+c.tt||0,pg=tt>0?Math.max(0,(+c.pg||0)-D.k):(+c.pg||0);const adi=D.ym>ymNow()&&(tt>0?pg>0:true);await restWrite('PATCH','custos',{status:adi?'Pago':'Em aberto',mespg:adi?ymAdd(D.ym,-1):D.ym,pg,fim:false},'id=eq.'+encodeURIComponent(D.id));}
     let n=0;for(const id of del){try{await restWrite('DELETE','fluxo',null,'id=eq.'+encodeURIComponent(id));n++;}catch(e){diag('desfazer: apagar fluxo falhou '+(e&&e.message));}}
     if(D.tipo==='c')await loadClientes();else await loadCustos();await loadFluxo();mesPopClose();renderActive();
     toast('Desfeito'+(n?' · '+n+' lançamento'+(n>1?'s':'')+' tirado'+(n>1?'s':'')+' do fluxo':'')+' ✓');
@@ -1508,7 +1517,7 @@ function popY(el,r){const h=el.offsetHeight,lim=innerHeight-(matchMedia('(max-wi
 function mesPopClose(){const el=document.getElementById('mpop');if(el){el.style.display='none';el.style.width='';}}
 document.addEventListener('click',e=>{const el=document.getElementById('mpop');if(el&&el.style.display==='block'&&!el.contains(e.target))mesPopClose();});
 async function mesPopOk(tipo,id,k,ate){const b=document.querySelector('#mpop .b3:not(.o)');if(b){if(b.dataset.busy)return;b.dataset.busy=1;b.textContent='Salvando…';}
-  try{if(tipo==='c'){PAGAR_K=k;await pagarConf(id);}else{for(let i=0;i<k;i++){const c=CUSTOS.find(x=>x.id===id);if(!c)break;await marcarPago(c);}renderActive();}}catch(e){writeErr(e);}mesPopClose();}
+  try{if(tipo==='c'){PAGAR_K=k;await pagarConf(id);}else if(ate>ymNow()){await pagarCustoAte(id,ate);renderActive();}else{for(let i=0;i<k;i++){const c=CUSTOS.find(x=>x.id===id);if(!c)break;await marcarPago(c);}renderActive();}}catch(e){writeErr(e);}mesPopClose();}
 function diasAte(dt){const h=new Date();h.setHours(0,0,0,0);return Math.round((dt-h)/864e5);}
 function row3(c){const s=effSt(c),d=parseInt(c.venc)||0,v=+c.valor||0,late=cliLate(c),pg=+c.pg||0,tt=+c.tt||0,P=isPermCli(c)||s==='permuta';
   const tipo=(cliEmp(c)==='ADled'?'ADled · ':'')+(isLed(c)?'LED':(sk(c.tipo||'')==='corporativo'?'Corp':(c.tipo||'Anúncio')));
@@ -1547,10 +1556,10 @@ function clientesV2(list){
   G.forEach(([nome,cor,f,v])=>{const it=list.filter(f);if(!it.length)return;h+=grpHead(cor,nome,it.length,it.reduce((a,c)=>a+v(c),0))+it.map(crow2).join('');});
   return h+'</div>';}
 // mês futuro: lista prevista por grupo, sem status (nada está atrasado no futuro)
-function custosFuturo(list,k){let h='<div class="ctbl"><div class="krow h kf"><span>Custo</span><span>Venc</span><span>Parcela</span><span>Valor</span><span></span></div>';
-  GRUPOS.forEach(g=>{const it=list.filter(c=>c.grupo===g).sort((a,b)=>(a.venc||99)-(b.venc||99));if(!it.length)return;h+=grpHead(GCOL[sk(g)]||'#999',g,it.length,it.reduce((a,c)=>a+(+c.valor||0),0))
-    +it.map(c=>{const tt=+c.tt||0,n=custoParcN(c,k);return '<div class="krow kf" style="cursor:pointer" onclick="openCustoForm(\''+c.id+'\')"><span class="k-nm"><b>'+esc(c.fornecedor||c.descricao)+'</b></span><span>'+(c.venc?'dia '+String(c.venc).padStart(2,'0'):'—')+'</span><span>'+(tt?n+'/'+tt:'—')+'</span><span class="k-val"><b>'+brl(c.valor)+'</b></span><span style="color:var(--faint);font-size:12px">previsto</span></div>';}).join('');});
-  return h+'</div>';}
+function custosFuturo(list,k){const ym=ymAdd(ymNow(),k),lb=ymLabel(ym),ja=CUSTOS.filter(c=>(cClasse==='todos'||c.grupo===cClasse)&&custoPagoEm(c,ym)),ord=a=>a.slice().sort((x,y)=>(x.venc||99)-(y.venc||99)),soma=a=>a.reduce((n,c)=>n+(+c.valor||0),0);
+  const row=(c,pago)=>{const tt=+c.tt||0,n=pago?Math.max(1,(+c.pg||0)-ymDiff(ym,custoMesPg(c))):custoParcN(c,k),pode=!pago&&custoPodePagar(c,ym),op='onclick="openCustoForm(\''+c.id+'\')"';
+    return '<div class="krow ks"><div class="k-nm" '+op+'><div class="cl-nm">'+esc(c.fornecedor||c.descricao)+'</div><div class="cl-sub">'+[c.descricao,isCombo(c)?'OnPro e ADmídia':c.emp,c.grupo].filter(Boolean).map(esc).join(' · ')+'</div></div>'+custoStrip(c,ym)+'<div class="k-venc" '+op+'>'+(c.venc?'Venc '+String(c.venc).padStart(2,'0'):'—')+'</div><div class="k-parc" '+op+'>'+(tt?n+'/'+tt:'—')+'</div><div class="k-val" '+op+'>'+brl(c.valor)+'</div><div class="k-st">'+(pago?'<button class="stsel s-pago" style="background-image:none!important;padding:0 10px!important;text-align:center" onclick="desfPop(event,\'k\',\''+c.id+'\',\''+ym+'\')">Pago ✓</button>':pode?'<button class="stsel" style="background-image:none!important;padding:0 10px!important;text-align:center" onclick="mesPop(event,\'k\',\''+c.id+'\',\''+ym+'\')">Paguei</button>':'<span style="color:var(--faint);font-size:12px">previsto</span>')+'</div></div>';};
+  return '<div class="ctbl"><div class="krow h ks"><span>Custo</span><span>Meses</span><span>Venc</span><span>Parcelas</span><span>Valor</span><span>Status</span></div>'+(list.length?grpHead('var(--accent)','A pagar em '+lb,list.length,soma(list))+ord(list).map(c=>row(c,false)).join(''):'')+(ja.length?grpHead('var(--green)','Já pagas',ja.length,soma(ja))+ord(ja).map(c=>row(c,true)).join(''):'')+(list.length||ja.length?'':'<div class="empty">Nada previsto.</div>')+'</div>';}
 function custosV2(list){
   const G=[['Atrasadas','var(--red)',c=>statusCusto(c)==='Atrasado'],['A vencer','var(--accent)',c=>['Em aberto','Urgente'].includes(statusCusto(c))],['Pagas este mês','var(--green)',c=>statusCusto(c)==='Pago']];
   let h='<div class="ctbl"><div class="krow h ks"><span>Custo</span>'+(document.body.classList.contains('ct3')?'<span>Meses</span>':'')+'<span>Venc</span><span>Parcelas</span><span>Valor</span><span>Status</span></div>';
