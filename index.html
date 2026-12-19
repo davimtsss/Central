@@ -692,7 +692,7 @@ function proxCobDefault(c){const s=sk(c.status||''),now=ymNow();if(c.mespg){retu
 function effSt(c){const s=sk(c.status);if(['permuta','cancelado'].includes(s))return s;if(typeof cliEncerrado==='function'&&cliEncerrado(c)&&(cliLate(c)<1))return 'cancelado';if(cliQuitado(c))return 'pago';if(['urgente','naopago'].includes(s)){if(cliLate(c)>=1||!(parseInt(c.venc)||0))return s;return 'emaberto';}if(cliLate(c)>=1)return 'naopago';if(s==='pago'&&cliMesPg(c)<ymNow())return 'emaberto';return s;}
 function nextMonths(n){const out=[];const d=new Date();for(let i=1;i<=n;i++){const m=new Date(d.getFullYear(),d.getMonth()+i,1);const mm=String(m.getMonth()+1).padStart(2,'0');out.push({ym:m.getFullYear()+'-'+mm,lbl:(MES[mm]||mm)+'/'+String(m.getFullYear()).slice(2)});}return out;}
 
-const BUILD='1219-0144';
+const BUILD='1219-0148';
 // auto-atualização: compara com version.txt (sem cache) e recarrega com a versão nova
 let NOVAV='';
 function ocupado(){const o=document.getElementById('ov'),a=document.activeElement;return !!(o&&o.classList.contains('open'))||!!(a&&/^(INPUT|TEXTAREA)$/.test(a.tagName)&&a.type!=='range'&&a.value);}
@@ -841,8 +841,8 @@ function prevCli(c,k){const z={v:0,ren:0,n:0,pago:false},s=sk(c.status||'');if(i
   if(tt>0&&n>tt&&(trava||pg<tt))return trava?z:{v:0,ren:+c.valor||0,n,pago:false};
   return {v:cliParcVal(c,n),ren:0,n,pago:false};}
 function prevEmp(c){return isLed(c)||cliEmp(c)==='ADled'?'ADled':'ADmídia';}
-function prevMes(k){const o={k,ym:ymAdd(ymNow(),k),ad:0,led:0,op:ONPRO_PREV,ren:0,cli:[],rens:[],projs:[]};
-  if(k===0)FLUXO.forEach(t=>{if(tYm(t)===o.ym&&isProjFluxo(t)){o.projs.push(t);o.ad+=+t.valor||0;}});
+function prevMes(k){const o={k,ym:ymAdd(ymNow(),k),ad:0,led:0,op:ONPRO_PREV,ren:0,cli:[],rens:[],projs:[],leds:[]};
+  if(k===0)FLUXO.forEach(t=>{if(tYm(t)===o.ym&&isProjFluxo(t)){o.projs.push(t);o.ad+=+t.valor||0;}else if(tYm(t)===o.ym&&isLedFluxo(t)){o.leds.push(t);o.led+=+t.valor||0;}});
   CLIENTES.forEach(c=>{const p=prevCli(c,k);if(p.v){const e=prevEmp(c);if(e==='ADled')o.led+=p.v;else o.ad+=p.v;o.cli.push({c,p,e});}if(p.ren){o.ren+=p.ren;o.rens.push(c);}});
   o.cus=custosK(k).reduce((a,c)=>a+(+c.valor||0),0);o.ent=o.ad+o.led+o.op;o.res=o.ent-o.cus;return o;}
 function prevAtras(){const now=ymNow();return CLIENTES.reduce((a,c)=>{const m=cliMeses(c).filter(x=>x<now).length,pg=+c.pg||0;for(let i=1;i<=m;i++)a+=cliParcVal(c,pg+i);return a;},0);}
@@ -854,7 +854,7 @@ function prevHtml(){const M=[0,1,2,3,4,5].map(prevMes),sm=f=>M.reduce((a,m)=>a+m
    +M.map(m=>lin(ymLabel(m.ym),m,'r','openPrevMes('+m.k+')')).join('')+lin('Total',T,'t','')
    +'<div class="o3s">Toca no mês pra ver cliente por cliente. ADmídia e ADled: parcelas e mensalidades cadastradas, sem permuta. OnPro: '+rs0(ONPRO_PREV)+' fixo.'+(atr?' Não conta '+rs0(atr)+' atrasado de meses anteriores.':'')+(M.some(m=>m.ren)?' Contrato que acaba sai da conta até renovar.':'')+'</div></div>';}
 function openPrevMes(k){const m=prevMes(k);
-  const grp=(e,t)=>{const l=m.cli.filter(x=>x.e===e).sort((a,b)=>b.p.v-a.p.v);const pj=e==='ADmídia'?m.projs.map(t=>'<div class="pg-r"><span class="pg-n">'+esc(t.desc)+'<small>projeto corporativo · pagamento único · já entrou</small></span><span class="pg-v">'+brl(t.valor)+'</span></div>').join(''):'';return '<div class="pg-h"><span class="dot" style="background:'+EMPCOL[sk(e)]+'"></span>'+e+'<span class="pg-t">'+brl(t)+'</span></div>'+pj+(l.map(x=>{const tt=+x.c.tt||0;return '<div class="pg-r"><span class="pg-n">'+esc(x.c.empresa)+'<small>'+(tt&&x.p.n<=tt?'parcela '+x.p.n+'/'+tt:'mensalidade')+(x.p.pago?' · já pagou':'')+'</small></span><span class="pg-v">'+brl(x.p.v)+'</span></div>';}).join('')||(pj?'':'<div class="note">Nada previsto.</div>'));};
+  const grp=(e,t)=>{const l=m.cli.filter(x=>x.e===e).sort((a,b)=>b.p.v-a.p.v);const pj=['ADmídia','ADled'].includes(e)?(e==='ADled'?m.leds:m.projs).map(t=>'<div class="pg-r"><span class="pg-n">'+esc(t.desc)+'<small>'+(e==='ADled'?'venda de LED':'projeto corporativo')+' · pagamento único · já entrou</small></span><span class="pg-v">'+brl(t.valor)+'</span></div>').join(''):'';return '<div class="pg-h"><span class="dot" style="background:'+EMPCOL[sk(e)]+'"></span>'+e+'<span class="pg-t">'+brl(t)+'</span></div>'+pj+(l.map(x=>{const tt=+x.c.tt||0;return '<div class="pg-r"><span class="pg-n">'+esc(x.c.empresa)+'<small>'+(tt&&x.p.n<=tt?'parcela '+x.p.n+'/'+tt:'mensalidade')+(x.p.pago?' · já pagou':'')+'</small></span><span class="pg-v">'+brl(x.p.v)+'</span></div>';}).join('')||(pj?'':'<div class="note">Nada previsto.</div>'));};
   document.getElementById('modal').innerHTML='<h3>'+ymLabel(m.ym)+'</h3><div class="pg-total">Entra <b>'+brl(m.ent)+'</b> · custo <b>'+brl(m.cus)+'</b> · '+(m.res>=0?'sobra':'falta')+' <b style="color:var(--'+(m.res>=0?'green':'red')+')">'+brl(Math.abs(m.res))+'</b></div>'+grp('ADmídia',m.ad)+'<div class="pg-h"><span class="dot" style="background:'+EMPCOL.onpro+'"></span>OnPro<span class="pg-t">'+brl(m.op)+'</span></div>'+grp('ADled',m.led)
    +(m.rens.length?'<div class="pg-h">Contrato já acabou (entra só se renovar)<span class="pg-t">'+brl(m.ren)+'</span></div>'+m.rens.map(c=>'<div class="pg-r"><span class="pg-n">'+esc(c.empresa)+'</span><span class="pg-v">'+brl(c.valor)+'</span></div>').join(''):'')
    +'<div class="fbtns" style="margin-top:14px;display:flex;gap:8px"><button class="cancel" onclick="closeOv()">Fechar</button><button class="save" onclick="openProjMes('+k+')">Ver os custos do mês</button></div>';
@@ -1397,7 +1397,7 @@ async function _saveFluxo(){
   const it={id:fEditId||('f'+Date.now()),data:data,mes:(iso?iso.split('-')[1]:''),tipo:g('tipo'),desc:g('desc'),cat:g('cat'),emp:E.emp,valor:parseMoney(g('valor')),forma:g('forma'),conta:g('conta'),classe:g('classe')||'Variável',pg:parseInt(g('pg'))||0,tt:parseInt(g('tt'))||0,fim:old?!!old.fim:false,emp2:E.emp2,ppri:E.ppri};
   if(!it.desc&&!it.valor){toast('Põe descrição e valor');return;}
   const row={id:it.id,data:it.data,mes:it.mes,tipo:it.tipo,emp:it.emp,cat:it.cat,descricao:it.desc,valor:it.valor,forma:it.forma,conta:it.conta||'',classe:it.classe,pg:it.pg,tt:it.tt,fim:it.fim,emp2:it.emp2,ppri:it.ppri};
-  try{await upsertSafe('fluxo',row);toast(fEditId?'Salvo ✓':'Lançamento adicionado ✓');closeOv();await loadFluxo();}catch(e){console.warn('saveFluxo',e);toastErr('Erro ao salvar: '+((e&&e.message)||'tenta de novo'));}
+  try{await upsertSafe('fluxo',row);toast(fEditId?'Salvo ✓':(it.tipo==='Entrada'?'ENTROU ':'SAIU ')+brl(it.valor)+' · lançado ✓');closeOv();await loadFluxo();}catch(e){console.warn('saveFluxo',e);toastErr('Erro ao salvar: '+((e&&e.message)||'tenta de novo'));}
 }
 async function toggleFim(id){const t=FLUXO.find(x=>x.id===id);if(!t)return;try{await restWrite('PATCH','fluxo',{fim:!t.fim},'id=eq.'+encodeURIComponent(id));toast(t.fim?'Reativado':'Finalizado ✓');closeOv();await loadFluxo();}catch(e){writeErr(e);}}
 async function delFluxo(id){try{await restWrite('DELETE','fluxo',null,'id=eq.'+encodeURIComponent(id));toast('Excluído');closeOv();await loadFluxo();}catch(e){writeErr(e);}}
@@ -1662,6 +1662,7 @@ function grPredio(id,F,tot,px){const cid=document.getElementById('g-c-'+id),pr=c
 const GFT={O:['OnPro','#e76624','OnPro'],A:['Anúncio','#338ced','ADmídia'],H:['Corporativo + anúncio','#6b7080','ADmídia'],C:['Corporativo mensal','#d28e05','ADmídia'],P:['Projeto corporativo','#9887ef','ADmídia'],L:['LED','#00a888','ADled']};
 function grFat(k){if(!cloaded)return [];const m=prevMes(k),G={O:{v:m.op,cli:[]},A:{v:0,cli:[]},H:{v:0,cli:[]},C:{v:0,cli:[]},P:{v:0,cli:[]},L:{v:0,cli:[]}};
   m.projs.forEach(t=>{const v=+t.valor||0;G.P.v+=v;G.P.cli.push({c:{id:t.id,empresa:t.desc||'Projeto'},p:{v,pago:true},flu:true});});
+  m.leds.forEach(t=>{const v=+t.valor||0;G.L.v+=v;G.L.cli.push({c:{id:t.id,empresa:t.desc||'Venda de LED'},p:{v,pago:true},flu:true});});
   m.cli.forEach(x=>{const t=sk(x.c.tipo||''),g=x.e==='ADled'?'L':t==='hibrido'?'H':t==='corporativo'?(isUnico(x.c)?'P':'C'):'A';G[g].v+=x.p.v;G[g].cli.push(x);});
   return Object.keys(GFT).filter(g=>G[g].v>0&&(GR.emp==='Todas'||GR.emp===GFT[g][2])).map(g=>({key:'fat-'+g,g,nome:GFT[g][0],cor:GFT[g][1],v:G[g].v,cli:G[g].cli.sort((a,b)=>b.p.v-a.p.v)}));}
 function grCliJs(y){return y.flu?'openFluxoForm':'openDetail';}
@@ -1825,6 +1826,10 @@ async function autoPermuta(){if(permRodou||!CANW||!cloaded||!floaded)return;perm
   if(n){await loadFluxo();await loadClientes();toast(n+' permuta'+(n>1?'s':'')+' de '+ymLabel(ym)+' lançada'+(n>1?'s':'')+' no fluxo ✓');}}
 function cliCat(c){const t=sk(c.tipo||'');return t==='vendaled'?'Venda LED':t==='corporativo'?(isUnico(c)?'Projeto corporativo':'Mensal corporativo'):'Anúncio';}
 // projeto corporativo: pagamento único recebido (ativação da venda ou lançado à mão); parcela de cliente já conta pelo cadastro
+// venda de LED recebida e lançada direto no fluxo (parcela de cliente já conta pelo cadastro)
+function catEntra(v){return ['projetocorporativo','mensalcorporativo','vendaled'].includes(sk(v||''));}
+document.addEventListener('change',e=>{const i=e.target&&e.target.id,t=document.getElementById('x-tipo');if(i==='x-tipo')t.dataset.m='1';if(i==='x-cat'&&t&&!t.dataset.m&&!fEditId)t.value=catEntra(e.target.value)?'Entrada':'Saída';});
+function isLedFluxo(t){return t.tipo==='Entrada'&&!isPermT(t)&&origemT(t)!=='cli'&&sk(t.cat||'')==='vendaled';}
 function isProjFluxo(t){return t.tipo==='Entrada'&&!isPermT(t)&&origemT(t)!=='cli'&&(sk(t.cat||'')==='projetocorporativo'||(sk(t.cat||'')==='corporativo'&&/ · (ativação|pagamento único)$/.test(t.desc||'')));}
 function cliFluxoMes(c){const now=new Date();const mes=String(now.getMonth()+1).padStart(2,'0');const ano=String(now.getFullYear());const k=sk(c.empresa||'');if(!k)return true;return FLUXO.find(t=>t.tipo==='Entrada'&&String(t.mes).padStart(2,'0')===mes&&dmy(t.data).startsWith(ano)&&sk(t.desc||'').includes(k));}
 async function lancarAgora(id){return guarded(async()=>{const c=CLIENTES.find(x=>x.id===id);if(!c)return;const ok=await lancarCliNoFluxo(c,+c.pg||0);await loadFluxo();toast(ok?'Entrada lançada no fluxo ✓':'Já estava no fluxo');renderActive();});}
