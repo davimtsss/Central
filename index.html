@@ -596,7 +596,7 @@ const PAL=['#4a7fb5','#d99a4e','#cf5a5a','#5aa06f','#8a6bb5','#7a8595','#d6b84a'
 let tab=(()=>{try{const t=sessionStorage.getItem('ct_tab');sessionStorage.removeItem('ct_tab');if(['clientes','base','vendas','fluxo','custos','graf','dm','dre'].includes(t))return t;}catch(_){}return 'graf';})(),mesF=String(new Date().getMonth()+1).padStart(2,'0'),cfiltro='todos',fTipo='todos',cClasse='todos';
 let DB=null,USER=null,CANW=true,CLIENTES=[],cloaded=false,FLUXO=[],floaded=false,detailId=null,editId=null,fEditId=null;
 let CUSTOS=[],custoLoaded=false,custEditId=null,cPeriodo='';
-let DMD=[],dmLoaded=false,dmEditId=null,dmPer='';const LIMITE_SOCIO=4000;const SOCIOS=['Davi','Matheus'];
+let DMD=[],dmLoaded=false,dmEditId=null,dmPer='';const SOCIO_VAL=[['2026-12',4600],['',4000]];function limiteSocio(ym){return SOCIO_VAL.find(x=>(ym||'')>=x[0])[1];}const SOCIOS=['Davi','Matheus'];
 let ASAAS=null,asaasLoaded=false,asaasErr='',ASAAS_AGG=[];
 let TAREFAS=[],tarLoaded=false;
 function fmtMoney(v){v=Number(v)||0;return v?v.toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2}):'';}
@@ -692,7 +692,7 @@ function proxCobDefault(c){const s=sk(c.status||''),now=ymNow();if(c.mespg){retu
 function effSt(c){const s=sk(c.status);if(['permuta','cancelado'].includes(s))return s;if(typeof cliEncerrado==='function'&&cliEncerrado(c)&&(cliLate(c)<1))return 'cancelado';if(cliQuitado(c))return 'pago';if(['urgente','naopago'].includes(s)){if(cliLate(c)>=1||!(parseInt(c.venc)||0))return s;return 'emaberto';}if(cliLate(c)>=1)return 'naopago';if(s==='pago'&&cliMesPg(c)<ymNow())return 'emaberto';return s;}
 function nextMonths(n){const out=[];const d=new Date();for(let i=1;i<=n;i++){const m=new Date(d.getFullYear(),d.getMonth()+i,1);const mm=String(m.getMonth()+1).padStart(2,'0');out.push({ym:m.getFullYear()+'-'+mm,lbl:(MES[mm]||mm)+'/'+String(m.getFullYear()).slice(2)});}return out;}
 
-const BUILD='1219-0148';
+const BUILD='1222-2304';
 // auto-atualização: compara com version.txt (sem cache) e recarrega com a versão nova
 let NOVAV='';
 function ocupado(){const o=document.getElementById('ov'),a=document.activeElement;return !!(o&&o.classList.contains('open'))||!!(a&&/^(INPUT|TEXTAREA)$/.test(a.tagName)&&a.type!=='range'&&a.value);}
@@ -1415,11 +1415,12 @@ function renderDM(){
   const q=sk(document.getElementById('q').value||'');
   let list=DMD.filter(d=>d.mes===per).filter(d=>!q||sk(d.descricao).includes(q)||sk(d.pessoa).includes(q));
   list.sort((a,b)=>dmy(b.data).localeCompare(dmy(a.data)));
-  const card=p=>{const g=DMD.filter(d=>d.mes===per&&d.pessoa===p).reduce((a,d)=>a+(+d.valor||0),0);const rest=LIMITE_SOCIO-g;const pct=Math.min(100,Math.round(g/LIMITE_SOCIO*100));const col=g>LIMITE_SOCIO?'var(--red)':'var(--accent)';
-    return '<div class="panel" style="margin-bottom:12px"><div style="display:flex;justify-content:space-between;align-items:baseline"><div style="font-weight:800;font-size:16px">'+p+'</div><div style="font-weight:800;font-size:18px;color:'+col+'">'+brl(g)+' <span style="font-weight:500;font-size:12px;color:var(--muted)">/ '+brl(LIMITE_SOCIO)+'</span></div></div><div style="background:var(--bg);border-radius:6px;height:10px;margin-top:8px;overflow:hidden"><div style="height:100%;width:'+pct+'%;background:'+col+'"></div></div><div style="font-size:12px;color:'+(rest<0?'var(--red)':'var(--muted)')+';margin-top:6px">'+(rest>=0?('Resta '+brl(rest)):('Estourou '+brl(-rest)))+'</div></div>';};
+  const LIM=limiteSocio(per);
+  const card=p=>{const g=DMD.filter(d=>d.mes===per&&d.pessoa===p).reduce((a,d)=>a+(+d.valor||0),0);const rest=LIM-g;const pct=Math.min(100,Math.round(g/LIM*100));const col=g>LIM?'var(--red)':'var(--accent)';
+    return '<div class="panel" style="margin-bottom:12px"><div style="display:flex;justify-content:space-between;align-items:baseline"><div style="font-weight:800;font-size:16px">'+p+'</div><div style="font-weight:800;font-size:18px;color:'+col+'">'+brl(g)+' <span style="font-weight:500;font-size:12px;color:var(--muted)">/ '+brl(LIM)+'</span></div></div><div style="background:var(--bg);border-radius:6px;height:10px;margin-top:8px;overflow:hidden"><div style="height:100%;width:'+pct+'%;background:'+col+'"></div></div><div style="font-size:12px;color:'+(rest<0?'var(--red)':'var(--muted)')+';margin-top:6px">'+(rest>=0?('Resta '+brl(rest)):('Estourou '+brl(-rest)))+'</div></div>';};
   const rows=list.map(d=>'<div class="crow"><div class="cl-main" onclick="openDMForm(\''+d.id+'\')"><div class="cl-nm">'+esc(d.descricao||'—')+'</div><div class="cl-sub">'+esc(d.data||'')+'</div></div><div style="display:flex;align-items:center;gap:10px"><span class="pill2">'+esc(d.pessoa)+'</span><b style="color:var(--red)">−'+brl(d.valor)+'</b></div></div>').join('');
   const tbl='<div class="ctbl"><div class="crow h"><span>Gasto</span><span>Quem · valor</span></div>'+(rows||'<div class="empty">Nada no mês. Clica em <b>+ Lançar</b>.</div>')+'</div>';
-  document.getElementById('content').innerHTML=chips+'<div class="note" style="margin:0 0 12px">Cada sócio tem '+brl(LIMITE_SOCIO)+'/mês. Lance o que cada um gastou.</div>'+card('Davi')+card('Matheus')+'<div class="count">'+list.length+' lançamentos no mês</div>'+tbl;
+  document.getElementById('content').innerHTML=chips+'<div class="note" style="margin:0 0 12px">Cada sócio tem '+brl(LIM)+'/mês. Lance o que cada um gastou.</div>'+card('Davi')+card('Matheus')+'<div class="count">'+list.length+' lançamentos no mês</div>'+tbl;
 }
 function openDMForm(id){
   dmEditId=id||null;const d=id?DMD.find(x=>x.id===id):{pessoa:'Davi'};
