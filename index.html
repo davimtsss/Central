@@ -693,7 +693,7 @@ function proxCobDefault(c){const s=sk(c.status||''),now=ymNow();if(c.mespg){retu
 function effSt(c){const s=sk(c.status);if(['permuta','cancelado'].includes(s))return s;if(typeof cliEncerrado==='function'&&cliEncerrado(c)&&(cliLate(c)<1))return 'cancelado';if(cliQuitado(c))return 'pago';if(['urgente','naopago'].includes(s)){if(cliLate(c)>=1||!(parseInt(c.venc)||0))return s;return 'emaberto';}if(cliLate(c)>=1)return 'naopago';if(s==='pago'&&cliMesPg(c)<ymNow())return 'emaberto';return s;}
 function nextMonths(n){const out=[];const d=new Date();for(let i=1;i<=n;i++){const m=new Date(d.getFullYear(),d.getMonth()+i,1);const mm=String(m.getMonth()+1).padStart(2,'0');out.push({ym:m.getFullYear()+'-'+mm,lbl:(MES[mm]||mm)+'/'+String(m.getFullYear()).slice(2)});}return out;}
 
-const BUILD='1223-1019';
+const BUILD='1223-1045';
 // auto-atualização: compara com version.txt (sem cache) e recarrega com a versão nova
 let NOVAV='';
 function ocupado(){const o=document.getElementById('ov'),a=document.activeElement;return !!(o&&o.classList.contains('open'))||!!(a&&/^(INPUT|TEXTAREA)$/.test(a.tagName)&&a.type!=='range'&&a.value);}
@@ -1639,11 +1639,16 @@ function grVale(a){return a.filter(x=>!GR.cut.has(x.key));}
 function grPc(v,t){const p=t?v/t*100:0;return p>0&&p<1?'<1%':Math.round(p)+'%';}
 /* ===== PERGUNTE AO CT: perguntas do dia a dia, respondidas com os dados do próprio CT (sem IA, sem internet extra) ===== */
 const ASKEX=['O que acaba em jan/2027?','Quem está devendo?','Contas que vencem esta semana','Quanto pago de Pro eletronic?'];
-function askMes(t){const s=sk(t),now=ymNow();if(/mesquevem|proximomes/.test(s))return ymAdd(now,1);if(/estemes|essemes|mesatual/.test(s))return now;
+function askMes(t){const s=sk(t),now=ymNow();if(/mesquevem|proximomes/.test(s))return ymAdd(now,1);if(/estemes|essemes|mesatual|agora|nessemes|nestemes/.test(s))return now;
   let m=t.match(/\b(\d{1,2})\s*[\/\-.]\s*(\d{2,4})\b/);if(m&&+m[1]>=1&&+m[1]<=12){let y=+m[2];if(y<100)y+=2000;return y+'-'+String(+m[1]).padStart(2,'0');}
   const low=t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');const nm=['jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez'];
-  m=low.match(/\b(jan|fev|mar|abr|mai|jun|jul|ago|set|out|nov|dez)[a-z]*\.?\s*(?:\/|de|-)?\s*(\d{2,4})?\b/);if(m){const mo=nm.indexOf(m[1])+1;let y=m[2]?+m[2]:0;if(y&&y<100)y+=2000;if(!y){y=+now.slice(0,4);if(String(y)+'-'+String(mo).padStart(2,'0')<now)y++;}return y+'-'+String(mo).padStart(2,'0');}
+  m=low.match(/\b(jan|fev|mar|abr|mai|jun|jul|ago|set|out|nov|dez)(?:eiro|ereiro|co|il|o|ho|sto|embro|ubro)?\b\.?\s*(?:\/|de|-)?\s*(\d{4}|\d{2}(?!\d))?/);if(m){const mo=nm.indexOf(m[1])+1;let y=m[2]?+m[2]:0;if(y&&y<100)y+=2000;if(!y){y=+now.slice(0,4);if(String(y)+'-'+String(mo).padStart(2,'0')<now)y++;}return y+'-'+String(mo).padStart(2,'0');}
   return '';}
+function askMeses(q){const s=sk(q),now=ymNow(),y=(q.match(/\b(20\d\d)\b/)||[])[1],mes=askMes(q),neg=/naoterei|naotenho|naovou|naovem|deixodepagar|naopago|naoteremos|naovamos|naoexist|sumir|parade/.test(s);
+  if(y&&neg){const ult=(+y-1)+'-12',L=[];for(let m=now;m<=ult&&L.length<36;m=ymAdd(m,1))L.push(m);if(L.length)return {meses:L,tit:L.length===1?'O que acaba em '+ymLabel(L[0])+' e não vem em '+y:'O que acaba até '+ymLabel(ult)+' e não vem em '+y};}
+  if(mes)return {meses:[mes],tit:'O que acaba em '+ymLabel(mes)};
+  if(y){const L=[];for(let i=1;i<=12;i++){const m=y+'-'+String(i).padStart(2,'0');if(m>=now)L.push(m);}if(L.length)return {meses:L,tit:'O que acaba em '+y};}
+  return {meses:[0,1,2].map(k=>ymAdd(now,k)),tit:'O que acaba nos próximos 3 meses'};}
 function custoFimYm(c){if(c.fim||!(+c.tt>0))return '';for(let k=0;k<72;k++)if(custoAtivoK(c,k)&&!custoAtivoK(c,k+1))return ymAdd(ymNow(),k);return '';}
 function askNomeT(t){const st=new Set('quanto quantos quantas quanta pago pagamos pagando paga pagar de do da dos das por mes mensal mensais eu nos temos tenho tem conta contas custo custos o a os as que com em no na total gasto gastos gasta gastamos custa e é sao são tudo todo toda todos qual quais quem cliente clientes recebo recebemos recebe receber ver mostra mostrar me lista valor valores boleto boletos fornecedor ao aos pra para ano esse este essa esta'.split(' '));
   return t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[?!.,;:]/g,' ').split(/\s+/).filter(w=>w.length>=3&&!st.has(w)&&!/^\d/.test(w));}
@@ -1652,11 +1657,12 @@ function askSec(t,tot,rows,vazio){return '<div class="ask-s"><div class="ask-h">
 function ctPergunta(q){q=(q==null?(document.getElementById('ask-q')||{}).value:q)||'';q=q.trim();if(!q)return;const s=sk(q),ym=askMes(q),now=ymNow();let tit='',h='';
   const cliOk=c=>!['cancelado'].includes(effSt(c));
   if(/acab|termin|encerr|ultimaparcela|vencimentofinal|fimdo|fimde|quitad|chegaaofim/.test(s)){
-    const alvo=ym||'';const meses=alvo?[alvo]:[0,1,2].map(k=>ymAdd(now,k));tit=alvo?'O que acaba em '+ymLabel(alvo):'O que acaba nos próximos 3 meses';
+    const AM=askMeses(q),meses=AM.meses,alvo=meses.length===1?meses[0]:'';tit=AM.tit;let tC=0,tL=0;
     meses.forEach(m=>{const cs=CUSTOS.filter(c=>custoFimYm(c)===m).sort((a,b)=>(+b.valor||0)-(+a.valor||0)),cl=CLIENTES.filter(c=>cliOk(c)&&cliFimContrato(c)===m).sort((a,b)=>(+b.valor||0)-(+a.valor||0));
-      if(!alvo)h+='<div class="ask-m">'+ymLabel(m)+'</div>';
+      tC+=cs.reduce((a,c)=>a+(+c.valor||0),0);tL+=cl.reduce((a,c)=>a+(+c.valor||0),0);if(!alvo){if(!cs.length&&!cl.length&&meses.length>3)return;h+='<div class="ask-m">'+ymLabel(m)+'</div>';}
       h+=askSec('Contas a pagar · última parcela',brl(cs.reduce((a,c)=>a+(+c.valor||0),0))+'/mês',cs.map(c=>askRow(grNome(c),'parcela '+c.tt+' de '+c.tt+' · '+esc(c.grupo||'')+(c.forma?' · '+esc(c.forma):''),brl(c.valor),"closeOv();openCustoForm('"+c.id+"')")),'Nenhuma conta parcelada acaba'+(alvo?' nesse mês':'')+'.');
       h+=askSec('Clientes · último mês do contrato',brl(cl.reduce((a,c)=>a+(+c.valor||0),0))+'/mês',cl.map(c=>askRow(c.empresa,esc(c.tipo||'')+(+c.tt?' · '+c.tt+' parcelas':'')+(cliFim(c)?' · encerra':''),brl(c.valor),"closeOv();openDetail('"+c.id+"')",isLed(c)?'#00a888':'#338ced')),'Nenhum contrato de cliente acaba'+(alvo?' nesse mês':'')+'.');});
+    if(meses.length>1)h='<div class="ask-n">Somando: você deixa de pagar <b style="color:var(--ink)">'+brl(tC)+'/mês</b> em contas e para de receber <b style="color:var(--ink)">'+brl(tL)+'/mês</b> de clientes que encerram.</div>'+h;
     const semT=CUSTOS.filter(c=>!c.fim&&!(+c.tt>0)&&(c.grupo==='Investimento'||c.grupo===COMPRA)).length;
     if(semT)h+='<div class="ask-n">'+semT+' parcelamento'+(semT>1?'s':'')+' sem o total de parcelas preenchido não entra'+(semT>1?'m':'')+' aqui. Preencha "de quantas parcelas" no custo pra aparecer.</div>';}
   else if(/devend|atras|naopag|inadimpl|cobrar|emaberto|pendent/.test(s)&&!/conta|custo|fornecedor|pagar/.test(s.replace(/cobrar/g,''))){
